@@ -7,6 +7,7 @@
 **A fast, native-feeling floating App Grid overlay for GNOME Shell 48–51.**  
 Opens right on your desktop without triggering Workspace Overview—and inside Overview without closing it.
 
+[![CI](https://img.shields.io/github/actions/workflow/status/shakerbr/floating-app-grid/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/shakerbr/floating-app-grid/actions/workflows/ci.yml)
 [![GNOME Shell](https://img.shields.io/badge/GNOME%20Shell-48%20%7C%2049%20%7C%2050%20%7C%2051-4A86CF?style=for-the-badge&logo=gnome&logoColor=white)](https://extensions.gnome.org/)
 [![Wayland & X11](https://img.shields.io/badge/Session-Wayland%20%26%20X11-26A269?style=for-the-badge)](https://wayland.freedesktop.org/)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-E66100?style=for-the-badge)](LICENSE)
@@ -104,14 +105,25 @@ make uninstall
 
 ---
 
+## Troubleshooting
+
+- **Check GNOME Shell logs for extension messages:**
+  ```bash
+  journalctl -b /usr/bin/gnome-shell | grep -iE "floating-app-grid|FloatingAppGrid"
+  ```
+- **Updates not taking effect on Wayland:** GNOME Shell caches ES modules per session—log out and log back in after installing or updating.
+- **Reset usage history:** Delete `~/.local/state/floating-app-grid/app-usage.json` and log out/in to start fresh.
+
+---
+
 ## Compatibility
 
 - **GNOME Shell:** `48`, `49`, `50`, `51`
 - **Sessions:** Wayland & X11
-- **Tested Alongside:** Blur my Shell, Ubuntu Dock / Dash to Dock, Tiling Shell
+- **Tested Alongside:** [Blur my Shell Plus](https://github.com/shakerbr/blur-my-shell-plus), Blur my Shell, Ubuntu Dock / Dash to Dock, Tiling Shell
 
 ---
 
 ## License
 
-Released under the [GNU General Public License v3.0](LICENSE).
+Released under the [GNU General Public License v3.0](LICENSE). See [CHANGELOG.md](CHANGELOG.md) for release history.
