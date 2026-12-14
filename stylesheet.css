@@ -1,0 +1,280 @@
+/* Minimal overrides — preserves native GNOME #appDisplay, .overview-tile,
+   .app-folder, .search-entry, .popup-menu-content, and Blur my Shell styling. */
+
+.fag-backdrop {
+    background-color: transparent;
+}
+
+/* Do NOT override border-radius here so popup-menu-content and Blur my Shell
+   share the exact same corner radius with zero extra corner artifacts. */
+.fag-container {
+    spacing: 12px;
+}
+
+/* Compact, centered native search-entry */
+.fag-search-entry {
+    width: 340px;
+}
+
+.fag-search-icon {
+    icon-size: 16px;
+    margin-right: 6px;
+    opacity: 0.72;
+}
+
+.fag-clear-btn {
+    padding: 2px;
+    border-radius: 99px;
+}
+
+.fag-clear-btn:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Sleek, minimal page navigation chevrons (no heavy dark circle) */
+.fag-container #appDisplay .page-navigation-arrow {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    width: 28px;
+    height: 48px;
+    border-radius: 10px;
+    padding: 4px;
+    margin: 0 2px;
+    icon-size: 20px;
+    color: rgba(255, 255, 255, 0.72);
+    transition-duration: 120ms;
+}
+
+.fag-container #appDisplay .page-navigation-arrow:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+
+.fag-container #appDisplay .page-navigation-arrow:active {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+/* Ensure bottom-row tiles with multi-line expanded titles on hover never get clipped */
+.fag-container #appDisplay .icon-grid {
+    page-padding-bottom: 44px;
+}
+
+/* Search / filter scroll container (custom SmoothScrollFadeEffect) */
+.fag-search-scroll {
+    padding: 0;
+    margin: 0;
+}
+
+.fag-empty-label {
+    font-size: 1em;
+    opacity: 0.6;
+    padding: 36px;
+}
+
+/* Optional Running App Dot hiding (beats Yaru/BMS rules across All Apps, Folders, Search, Filters) */
+.fag-container.fag-hide-running-dot .app-grid-running-dot {
+    background-color: transparent !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+/* Optional Filter Bar (All Apps | Pinned | Frequent) */
+.fag-filter-bar {
+    spacing: 6px;
+}
+
+.fag-filter-pill {
+    padding: 5px 14px;
+    border-radius: 99px;
+    font-size: 0.92em;
+    font-weight: 600;
+    color: rgba(242, 242, 242, 0.78);
+    background-color: rgba(255, 255, 255, 0.06);
+    transition-duration: 120ms;
+}
+
+.fag-filter-pill:hover {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.13);
+}
+
+.fag-filter-pill-active,
+.fag-filter-pill-active:hover {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.fag-container.fag-light .fag-filter-pill {
+    color: rgba(34, 34, 34, 0.76);
+    background-color: rgba(0, 0, 0, 0.06);
+}
+
+.fag-container.fag-light .fag-filter-pill:hover {
+    color: #1a1a1a;
+    background-color: rgba(0, 0, 0, 0.11);
+}
+
+.fag-container.fag-light .fag-filter-pill-active,
+.fag-container.fag-light .fag-filter-pill-active:hover {
+    color: #1a1a1a;
+    background-color: rgba(0, 0, 0, 0.17);
+}
+
+/* ==========================================================================
+   Theme Adaptation: Dark + BMS Off, Light + BMS Off, Light + BMS On
+   (Dark + BMS On inherits native GNOME + Blur my Shell styling untouched)
+   ========================================================================== */
+
+/* Dark mode with Blur my Shell OFF: elevate folders & search bar over #303030 popup */
+.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile {
+    background-color: transparent;
+}
+
+.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile:hover,
+.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile:selected,
+.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile:highlighted {
+    background-color: rgba(255, 255, 255, 0.11);
+}
+
+.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile:active {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.fag-container.fag-dark.fag-no-bms #appDisplay .app-folder {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.fag-container.fag-dark.fag-no-bms #appDisplay .app-folder:hover,
+.fag-container.fag-dark.fag-no-bms #appDisplay .app-folder:selected,
+.fag-container.fag-dark.fag-no-bms #appDisplay .app-folder:highlighted {
+    background-color: rgba(255, 255, 255, 0.15);
+}
+
+.fag-container.fag-dark.fag-no-bms .fag-search-entry {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.fag-container.fag-dark.fag-no-bms .fag-search-entry:hover,
+.fag-container.fag-dark.fag-no-bms .fag-search-entry:focus {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Light mode (both BMS ON frosted light glass & BMS OFF solid white popup) */
+.fag-container.fag-light #appDisplay .overview-tile,
+.fag-container.fag-light #appDisplay .overview-tile .overview-icon,
+.fag-container.fag-light #appDisplay .app-folder {
+    color: #222222;
+}
+
+.fag-container.fag-light #appDisplay .overview-tile {
+    background-color: transparent;
+}
+
+.fag-container.fag-light #appDisplay .overview-tile:hover,
+.fag-container.fag-light #appDisplay .overview-tile:selected,
+.fag-container.fag-light #appDisplay .overview-tile:highlighted,
+.fag-container.fag-light #appDisplay .overview-tile:focus {
+    color: #1a1a1a;
+    background-color: rgba(0, 0, 0, 0.08);
+}
+
+.fag-container.fag-light #appDisplay .overview-tile:active {
+    color: #1a1a1a;
+    background-color: rgba(0, 0, 0, 0.13);
+}
+
+.fag-container.fag-light #appDisplay .app-folder {
+    background-color: rgba(0, 0, 0, 0.06);
+}
+
+.fag-container.fag-light.fag-bms #appDisplay .app-folder {
+    background-color: rgba(0, 0, 0, 0.08);
+}
+
+.fag-container.fag-light #appDisplay .app-folder:hover,
+.fag-container.fag-light #appDisplay .app-folder:selected,
+.fag-container.fag-light #appDisplay .app-folder:highlighted {
+    color: #1a1a1a;
+    background-color: rgba(0, 0, 0, 0.13);
+}
+
+.fag-container.fag-light .fag-search-entry {
+    background-color: rgba(0, 0, 0, 0.07);
+    color: #222222;
+    caret-color: #222222;
+}
+
+.fag-container.fag-light .fag-search-entry StLabel.hint-text {
+    color: rgba(34, 34, 34, 0.62);
+}
+
+.fag-container.fag-light .fag-search-entry:hover {
+    background-color: rgba(0, 0, 0, 0.10);
+    color: #1a1a1a;
+}
+
+.fag-container.fag-light .fag-search-entry:focus {
+    background-color: rgba(0, 0, 0, 0.08);
+    color: #1a1a1a;
+}
+
+.fag-container.fag-light .fag-search-icon,
+.fag-container.fag-light .fag-clear-btn {
+    color: rgba(34, 34, 34, 0.72);
+}
+
+.fag-container.fag-light .fag-clear-btn:hover {
+    background-color: rgba(0, 0, 0, 0.10);
+}
+
+.fag-container.fag-light #appDisplay .page-navigation-arrow {
+    color: rgba(34, 34, 34, 0.72);
+}
+
+.fag-container.fag-light #appDisplay .page-navigation-arrow:hover {
+    background-color: rgba(0, 0, 0, 0.08);
+    color: #1a1a1a;
+}
+
+.fag-container.fag-light #appDisplay .page-navigation-arrow:active {
+    background-color: rgba(0, 0, 0, 0.14);
+}
+
+.fag-container.fag-light #appDisplay .page-indicator .page-indicator-icon {
+    background-color: rgba(34, 34, 34, 0.45);
+}
+
+.fag-container.fag-light .fag-empty-label {
+    color: rgba(34, 34, 34, 0.65);
+}
+
+/* Open Folder Dialog in Light Mode */
+.fag-folder-dialog-light .app-folder-dialog {
+    color: #222222;
+}
+
+.fag-folder-dialog-light.fag-folder-dialog-no-bms .app-folder-dialog {
+    background-color: #f6f5f4;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.fag-folder-dialog-light .app-folder-dialog .folder-name-container .folder-name-label,
+.fag-folder-dialog-light .app-folder-dialog .folder-name-container .folder-name-entry {
+    color: #222222;
+}
+
+.fag-folder-dialog-light .app-folder-dialog .folder-name-container .folder-name-entry {
+    background-color: rgba(0, 0, 0, 0.07);
+}
+
+.fag-folder-dialog-light .app-folder-dialog .overview-tile {
+    color: #222222;
+    background-color: transparent;
+}
+
+.fag-folder-dialog-light .app-folder-dialog .overview-tile:hover,
+.fag-folder-dialog-light .app-folder-dialog .overview-tile:selected {
+    color: #1a1a1a;
+    background-color: rgba(0, 0, 0, 0.08);
+}

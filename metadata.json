@@ -1,0 +1,14 @@
+{
+  "uuid": "floating-app-grid@shakerbr",
+  "name": "Floating App Grid",
+  "description": "Transforms the native GNOME App Grid into a compact, customizable floating box while preserving your shell theme and dock/Super triggers.",
+  "url": "https://github.com/shakerbr/floating-app-grid",
+  "shell-version": [
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "settings-schema": "org.gnome.shell.extensions.floating-app-grid",
+  "version": 1
+}

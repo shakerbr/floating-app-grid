@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.floating-app-grid"
+          path="/org/gnome/shell/extensions/floating-app-grid/">
+
+    <!-- Layout & Geometry -->
+    <key name="box-width-percent" type="i">
+      <default>54</default>
+      <range min="30" max="95"/>
+      <summary>Box Width (%)</summary>
+    </key>
+
+    <key name="box-height-percent" type="i">
+      <default>68</default>
+      <range min="35" max="95"/>
+      <summary>Box Height (%)</summary>
+    </key>
+
+    <key name="horizontal-alignment" type="s">
+      <choices>
+        <choice value="left"/>
+        <choice value="center"/>
+        <choice value="right"/>
+      </choices>
+      <default>'center'</default>
+      <summary>Horizontal Alignment</summary>
+    </key>
+
+    <key name="vertical-alignment" type="s">
+      <choices>
+        <choice value="top"/>
+        <choice value="center"/>
+        <choice value="bottom"/>
+      </choices>
+      <default>'center'</default>
+      <summary>Vertical Alignment</summary>
+    </key>
+
+    <key name="offset-x" type="i">
+      <default>0</default>
+      <range min="-400" max="400"/>
+      <summary>Horizontal Offset (px)</summary>
+    </key>
+
+    <key name="offset-y" type="i">
+      <default>0</default>
+      <range min="-400" max="400"/>
+      <summary>Vertical Offset (px)</summary>
+    </key>
+
+    <key name="box-padding" type="i">
+      <default>22</default>
+      <range min="8" max="48"/>
+      <summary>Inner Padding (px)</summary>
+    </key>
+
+    <key name="corner-radius" type="i">
+      <default>20</default>
+      <range min="0" max="48"/>
+      <summary>Corner Radius (px)</summary>
+    </key>
+
+    <key name="grid-columns" type="i">
+      <default>6</default>
+      <range min="2" max="10"/>
+      <summary>Grid Columns</summary>
+    </key>
+
+    <key name="icon-size" type="i">
+      <default>64</default>
+      <range min="32" max="96"/>
+      <summary>Icon Size (px)</summary>
+    </key>
+
+    <key name="tile-spacing" type="i">
+      <default>36</default>
+      <range min="4" max="72"/>
+      <summary>Tile Spacing (px)</summary>
+    </key>
+
+    <key name="show-app-labels" type="b">
+      <default>true</default>
+      <summary>Show App Labels</summary>
+    </key>
+
+    <key name="show-running-indicator" type="b">
+      <default>true</default>
+      <summary>Show Running Indicator</summary>
+    </key>
+
+    <key name="show-folders" type="b">
+      <default>true</default>
+      <summary>Show GNOME App Folders</summary>
+    </key>
+
+    <key name="group-pinned-in-folder" type="b">
+      <default>true</default>
+      <summary>Group Pinned Dock Apps in a Pinned Folder</summary>
+    </key>
+
+    <key name="show-filter-pills" type="b">
+      <default>false</default>
+      <summary>Show Filter Pills (All / Favorites / Frequent)</summary>
+    </key>
+
+    <key name="remember-last-filter" type="b">
+      <default>false</default>
+      <summary>Remember Last Active Filter Tab Until Session Restart</summary>
+    </key>
+
+    <key name="sort-order" type="s">
+      <choices>
+        <choice value="gnome"/>
+        <choice value="alphabetical"/>
+        <choice value="usage"/>
+      </choices>
+      <default>'gnome'</default>
+      <summary>App Sort Order</summary>
+    </key>
+
+    <!-- Search -->
+    <key name="show-search-bar" type="b">
+      <default>true</default>
+      <summary>Show Search Bar</summary>
+    </key>
+
+    <key name="search-bar-position" type="s">
+      <choices>
+        <choice value="top"/>
+        <choice value="bottom"/>
+      </choices>
+      <default>'top'</default>
+      <summary>Search Bar Position</summary>
+    </key>
+
+    <key name="auto-focus-search" type="b">
+      <default>false</default>
+      <summary>Auto-Focus Search on Open</summary>
+    </key>
+
+    <key name="search-descriptions" type="b">
+      <default>true</default>
+      <summary>Search Descriptions and Keywords</summary>
+    </key>
+
+    <key name="launch-first-on-enter" type="b">
+      <default>true</default>
+      <summary>Launch Selected Match on Enter</summary>
+    </key>
+
+    <key name="search-placeholder" type="s">
+      <default>'Search apps…'</default>
+      <summary>Search Placeholder Text</summary>
+    </key>
+
+    <!-- Motion & Behavior -->
+    <key name="animation-style" type="s">
+      <choices>
+        <choice value="scale-fade"/>
+        <choice value="fade"/>
+        <choice value="slide-up"/>
+        <choice value="none"/>
+      </choices>
+      <default>'scale-fade'</default>
+      <summary>Open/Close Animation Style</summary>
+    </key>
+
+    <key name="animation-duration" type="i">
+      <default>150</default>
+      <range min="0" max="350"/>
+      <summary>Animation Duration (ms)</summary>
+    </key>
+
+    <key name="intercept-show-apps" type="b">
+      <default>true</default>
+      <summary>Intercept Dock Show Apps Button</summary>
+    </key>
+
+    <key name="intercept-system-shortcut" type="b">
+      <default>true</default>
+      <summary>Intercept System Keyboard Shortcut (Show All Apps)</summary>
+    </key>
+
+    <key name="intercept-super-shortcuts" type="b">
+      <default>true</default>
+      <summary>Intercept Double-Tap Super</summary>
+    </key>
+
+    <key name="intercept-overview-swipe" type="b">
+      <default>true</default>
+      <summary>Intercept Three-Finger Swipe in Workspace Overview</summary>
+    </key>
+
+    <key name="super-key-mode" type="s">
+      <choices>
+        <choice value="regular"/>
+        <choice value="reverse"/>
+      </choices>
+      <default>'regular'</default>
+      <summary>Super Key Mode (Regular or Reverse)</summary>
+    </key>
+
+    <key name="super-when-open" type="s">
+      <choices>
+        <choice value="nothing"/>
+        <choice value="close-only"/>
+        <choice value="open-overview"/>
+      </choices>
+      <default>'open-overview'</default>
+      <summary>Super Key Action When App Menu Is Open</summary>
+    </key>
+
+    <key name="close-on-click-outside" type="b">
+      <default>true</default>
+      <summary>Close on Click Outside</summary>
+    </key>
+
+    <key name="close-on-launch" type="b">
+      <default>true</default>
+      <summary>Close After Launching App</summary>
+    </key>
+
+  </schema>
+</schemalist>
