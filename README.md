@@ -1,31 +1,65 @@
+<div align="center">
+
+<img src="assets/logo.svg" alt="Floating App Grid Logo" width="120" height="120" />
+
 # Floating App Grid
 
-A lightweight GNOME Shell extension (GNOME 48–51) that transforms the native GNOME App Grid into a compact, customizable floating overlay box—opening right on your desktop without triggering Workspace Overview, and inside Overview without closing it.
+**A fast, native-feeling floating App Grid overlay for GNOME Shell 48–51.**  
+Opens right on your desktop without triggering Workspace Overview—and inside Overview without closing it.
 
-## Highlights
+[![GNOME Shell](https://img.shields.io/badge/GNOME%20Shell-48%20%7C%2049%20%7C%2050%20%7C%2051-4A86CF?style=for-the-badge&logo=gnome&logoColor=white)](https://extensions.gnome.org/)
+[![Wayland & X11](https://img.shields.io/badge/Session-Wayland%20%26%20X11-26A269?style=for-the-badge)](https://wayland.freedesktop.org/)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-E66100?style=for-the-badge)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/shakerbr/floating-app-grid?style=for-the-badge&color=813D9C)](https://github.com/shakerbr/floating-app-grid/releases)
 
-- **100% Native GNOME Widgets & Sync:** Embeds GNOME Shell's real `AppDisplay`, `AppIcon`, `FolderIcon`, and `AppFolderDialog`—full 2-way sync with GNOME's `app-picker-layout` and app folders, drag-and-drop reordering, and native folder renaming.
-- **Native Theme & Blur my Shell Integration:** Inherits your active GNOME Shell theme (Light & Dark modes, with or without Blur my Shell) via `popup-menu-content` and `bms-popup-blur-target`, including live customizable **Corner Radius** synced to Blur my Shell's blur mask.
-- **Optional Virtual “Pinned” Folder:** Group dock-pinned apps into a native-styled **Pinned** folder at the start of the floating grid—updates live when pinning/unpinning without modifying GNOME's native folders or layout.
-- **Integrated Instant Search & Filter Bar:**
-  - Centered search box with instant in-memory filtering, full arrow-key navigation (in both search and the main grid), type-to-search without clicking, and Enter to launch.
-  - Optional **Filter Bar** (`All Apps`, `A–Z`, `Most Recent`, `Frequent`, `Pinned`) with optional session tab memory and a smooth cubic GLSL scroll fade shader.
-  - **Persistent Usage Tracking:** Tracks real app launches, focus switches, and active time in `~/.local/state/floating-app-grid/app-usage.json` with 14-day half-life frecency and automatic uninstalled-app pruning.
-- **Flexible Triggers:**
-  - Dock **Show Apps** button (toggleable)
-  - System **Show all apps** keyboard shortcut (tracks GNOME Settings automatically)
-  - **Three-finger swipe up** in Workspace Overview (with three-finger swipe down to close when opened by swipe)
-  - **Super Key** customization: **Regular** (1 tap Overview, 2 taps App Grid) or **Reverse** (1 tap App Grid, without affecting Hot Corner / Activities), plus configurable behavior while open (**Do Nothing**, **Close**, or **Open Overview**).
-- **Performance Optimized:** Zero-churn open path, key-routed frame-coalesced settings updates, auto-disabled GPU fade shader when not scrolling, non-blocking async state saves, and automatic 60-second idle RAM cache reclamation.
+<br />
 
-## Compatibility
+<img src="assets/demo.gif" alt="Floating App Grid Demo" width="840" />
 
-- GNOME Shell **48**, **49**, **50**, **51** (Wayland & X11)
-- Works seamlessly with **Blur my Shell** and **Ubuntu Dock / Dash to Dock**
+<sub><a href="assets/demo.mp4">Watch full 1080p MP4 demo (14s)</a></sub>
+
+</div>
+
+---
+
+## Screenshots
+
+| All Apps & Virtual Pinned Folder | A–Z Flat Grid & Smooth Scroll Fade | Instant Search & Keyboard Nav |
+| :---: | :---: | :---: |
+| <img src="assets/screenshot-main.png" alt="All Apps Grid" width="280" /> | <img src="assets/screenshot-az.png" alt="A-Z Flat Grid" width="280" /> | <img src="assets/screenshot-search.png" alt="Instant Search" width="280" /> |
+
+---
+
+## Features
+
+- **100% Real GNOME Widgets & 2-Way Sync**  
+  Embeds GNOME Shell's genuine `AppDisplay`, `AppIcon`, `FolderIcon`, and `AppFolderDialog`—not mocked tiles. Drag-and-drop sorting, folder creation, and folder renaming stay automatically synced with GNOME's native App Grid.
+- **Seamless Theme & Blur my Shell Integration**  
+  Adapts automatically to **Light** and **Dark** modes, with or without **Blur my Shell** (`popup-menu-content` + `bms-popup-blur-target`). Includes a live **Corner Radius** slider (`0–48px`) synced directly to Blur my Shell's blur mask with zero corner artifacts.
+- **Virtual “Pinned” Folder (Non-Destructive)**  
+  Optionally groups dock-pinned apps into a real native `AppFolderDialog` folder at the start of the floating grid. Updates live when pinning/unpinning without modifying GNOME's native folders or layout.
+- **Instant Search & Filter Bar**  
+  - Compact centered search bar with type-to-search (no click needed), full 4-way arrow navigation, and `Enter` to launch.
+  - Optional **Filter Bar** (`All Apps`, `A–Z`, `Most Recent`, `Frequent`, `Pinned`) with optional session tab memory and a custom cubic GLSL smoothstep scroll-fade shader.
+  - **Persistent Usage Tracking:** Records real launches, focus switches, and active time in `~/.local/state/floating-app-grid/app-usage.json` using 14-day half-life frecency and automatic uninstalled-app pruning.
+- **Granular Trigger Control**  
+  Every trigger can be toggled independently (disabling any trigger cleanly restores GNOME's native behavior):
+
+| Trigger | Behavior |
+| :--- | :--- |
+| **Dock “Show Apps” Button** | Opens floating box right over Desktop or Overview |
+| **System Keyboard Shortcut** | Automatically tracks GNOME's *Show all apps* shortcut |
+| **Three-Finger Swipe in Overview** | Swipe up to open; swipe down closes *only* when opened by swipe |
+| **Super Key** | **Regular** (1 tap Overview, 2 taps App Grid) or **Reverse** (1 tap App Grid, keeping Hot Corner/Activities intact), plus configurable action while open (**Do Nothing**, **Close**, or **Open Overview**) |
+
+- **Engineered for Speed & Low Overhead**  
+  Zero-churn open path, frame-coalesced key-routed Preferences updates, GPU scroll shader auto-disabled when not scrolling, non-blocking async usage persistence, and automatic 60-second idle cache reclamation.
+
+---
 
 ## Installation
 
-### From Source (Recommended)
+### Option 1 — Build & Install from Source
 
 ```bash
 git clone https://github.com/shakerbr/floating-app-grid.git
@@ -33,8 +67,17 @@ cd floating-app-grid
 make install
 ```
 
-Then:
-1. **Wayland:** Log out and log back in.
+### Option 2 — Install from GitHub Releases
+
+Download `floating-app-grid@shakerbr.shell-extension.zip` from the [Releases](https://github.com/shakerbr/floating-app-grid/releases) page, then run:
+
+```bash
+gnome-extensions install --force floating-app-grid@shakerbr.shell-extension.zip
+```
+
+### Enable & Configure
+
+1. **Wayland:** Log out and log back in (on X11, press `Alt+F2`, type `r`, and press `Enter`).
 2. Enable the extension:
    ```bash
    gnome-extensions enable floating-app-grid@shakerbr
@@ -50,6 +93,25 @@ Then:
 make uninstall
 ```
 
+---
+
+## Preferences Overview
+
+- **Layout:** Box width/height, inner padding, corner radius, screen alignment & X/Y offsets, icon size, tile spacing, dynamic max columns, virtual Pinned folder, Filter Bar (+ remember last tab), app labels, and running-app dot.
+- **Search:** Toggle search box, top/bottom position, auto-focus on open, description/keyword matching, launch on Enter, and custom placeholder text.
+- **Behavior:** Independent trigger toggles, Super Key mode & while-open action, close on click outside / app launch, and open/close animation style & duration.
+- Every slider includes per-control undo, per-section reset, and a **Reset All Settings** button.
+
+---
+
+## Compatibility
+
+- **GNOME Shell:** `48`, `49`, `50`, `51`
+- **Sessions:** Wayland & X11
+- **Tested Alongside:** Blur my Shell, Ubuntu Dock / Dash to Dock, Tiling Shell
+
+---
+
 ## License
 
-Licensed under the [GNU General Public License v3.0](LICENSE).
+Released under the [GNU General Public License v3.0](LICENSE).
