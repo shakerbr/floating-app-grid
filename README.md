@@ -33,15 +33,15 @@ Opens right on your desktop without triggering Workspace Overview—and inside O
 
 ## Features
 
-- **100% Real GNOME Widgets & 2-Way Sync**  
-  Embeds GNOME Shell's genuine `AppDisplay`, `AppIcon`, `FolderIcon`, and `AppFolderDialog`—not mocked tiles. Drag-and-drop sorting, folder creation, and folder renaming stay automatically synced with GNOME's native App Grid.
+- **100% Real GNOME Widgets, 2-Way Sync & Drag-to-Dock**  
+  Embeds GNOME Shell's genuine `AppDisplay`, `AppIcon`, `FolderIcon`, and `AppFolderDialog`—not mocked tiles. Drag-and-drop sorting, folder creation, folder renaming, and **dragging apps directly to Ubuntu Dock / Dash to Dock to pin** work seamlessly from every tab and stay synced with GNOME's native App Grid.
 - **Seamless Theme & Blur my Shell Integration**  
   Adapts automatically to **Light** and **Dark** modes, with or without **Blur my Shell** (`popup-menu-content` + `bms-popup-blur-target`). Includes a live **Corner Radius** slider (`0–48px`) synced directly to Blur my Shell's blur mask with zero corner artifacts.
 - **Virtual “Pinned” Folder (Non-Destructive)**  
   Optionally groups dock-pinned apps into a real native `AppFolderDialog` folder at the start of the floating grid. Updates live when pinning/unpinning without modifying GNOME's native folders or layout.
-- **Instant Search & Filter Bar**  
-  - Compact centered search bar with type-to-search (no click needed), full 4-way arrow navigation, and `Enter` to launch.
-  - Optional **Filter Bar** (`All Apps`, `A–Z`, `Most Recent`, `Frequent`, `Pinned`) with optional session tab memory and a custom cubic GLSL smoothstep scroll-fade shader.
+- **Instant Search & Customizable Filter Bar**  
+  - Compact centered search bar with type-to-search (no click needed), full 4-way arrow navigation, `Tab` / `Shift+Tab` tab cycling, and `Enter` to launch or immediately focus/switch to already-open windows.
+  - Optional **Filter Bar** (`All Apps`, `A–Z`, `Most Recent`, `Frequent`, `Pinned`) with drag-and-drop tab reordering, custom default tab (via Preferences or right-clicking any tab), optional session tab memory, and a custom cubic GLSL smoothstep scroll-fade shader.
   - **Persistent Usage Tracking:** Records real launches, focus switches, and active time in `~/.local/state/floating-app-grid/app-usage.json` using 14-day half-life frecency and automatic uninstalled-app pruning.
 - **Granular Trigger Control**  
   Every trigger can be toggled independently (disabling any trigger cleanly restores GNOME's native behavior):

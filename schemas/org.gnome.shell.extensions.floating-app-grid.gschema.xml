@@ -108,6 +108,23 @@
       <summary>Remember Last Active Filter Tab Until Session Restart</summary>
     </key>
 
+    <key name="filter-tab-order" type="as">
+      <default>['all', 'az', 'recent', 'frequent', 'pinned']</default>
+      <summary>Order of Filter Bar Tabs</summary>
+    </key>
+
+    <key name="default-filter-tab" type="s">
+      <choices>
+        <choice value="all"/>
+        <choice value="az"/>
+        <choice value="recent"/>
+        <choice value="frequent"/>
+        <choice value="pinned"/>
+      </choices>
+      <default>'all'</default>
+      <summary>Default Filter Tab on Open</summary>
+    </key>
+
     <key name="sort-order" type="s">
       <choices>
         <choice value="gnome"/>

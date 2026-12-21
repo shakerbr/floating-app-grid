@@ -1,6 +1,7 @@
 import Adw from 'gi://Adw';
 import Gdk from 'gi://Gdk';
 import Gio from 'gi://Gio';
+import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk';
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
@@ -22,9 +23,20 @@ const GRID_KEYS = [
     'group-pinned-in-folder',
     'show-filter-pills',
     'remember-last-filter',
+    'filter-tab-order',
+    'default-filter-tab',
     'show-app-labels',
     'show-running-indicator',
 ];
+
+const DEFAULT_FILTER_ORDER = ['all', 'az', 'recent', 'frequent', 'pinned'];
+const FILTER_LABELS = {
+    all: 'All Apps',
+    az: 'A–Z',
+    recent: 'Most Recent',
+    frequent: 'Frequent',
+    pinned: 'Pinned',
+};
 
 const SEARCH_KEYS = [
     'show-search-bar',
@@ -205,12 +217,28 @@ export default class FloatingAppGridPreferences extends ExtensionPreferences {
             'Group Dock Apps in “Pinned” Folder',
             'Show a virtual Pinned folder in the floating grid for your dock apps (does not modify native GNOME)'
         ));
-        gridGroup.add(this._makeSwitchRow(
-            settings,
-            'show-filter-pills',
-            'Show Filter Bar',
-            'Show All Apps, A–Z, Most Recent, Frequent, and Pinned tabs inside the floating box'
-        ));
+        const showFilterRow = new Adw.ActionRow({
+            title: 'Show Filter Bar',
+            subtitle: 'Show customizable tabs (All Apps, A–Z, Most Recent, Frequent, Pinned) inside the floating box',
+        });
+        const filterConfigBtn = new Gtk.Button({
+            icon_name: 'emblem-system-symbolic',
+            valign: Gtk.Align.CENTER,
+            tooltip_text: 'Reorder filter tabs and choose default tab',
+            css_classes: ['flat'],
+        });
+        filterConfigBtn.connect('clicked', () => {
+            this._openFilterTabsDialog(window, settings);
+        });
+        const showFilterSwitch = new Gtk.Switch({
+            valign: Gtk.Align.CENTER,
+        });
+        settings.bind('show-filter-pills', showFilterSwitch, 'active', Gio.SettingsBindFlags.DEFAULT);
+        showFilterRow.add_suffix(filterConfigBtn);
+        showFilterRow.add_suffix(showFilterSwitch);
+        showFilterRow.activatable_widget = showFilterSwitch;
+        gridGroup.add(showFilterRow);
+
         const rememberFilterRow = this._makeSwitchRow(
             settings,
             'remember-last-filter',
@@ -219,7 +247,9 @@ export default class FloatingAppGridPreferences extends ExtensionPreferences {
         );
         gridGroup.add(rememberFilterRow);
         const syncFilterSensitivity = () => {
-            rememberFilterRow.sensitive = settings.get_boolean('show-filter-pills');
+            const enabled = settings.get_boolean('show-filter-pills');
+            rememberFilterRow.sensitive = enabled;
+            filterConfigBtn.sensitive = enabled;
         };
         settings.connect('changed::show-filter-pills', syncFilterSensitivity);
         syncFilterSensitivity();
@@ -440,6 +470,158 @@ export default class FloatingAppGridPreferences extends ExtensionPreferences {
         resetAllRow.add_suffix(resetAllBtn);
         resetAllRow.set_activatable_widget(resetAllBtn);
         resetGroup.add(resetAllRow);
+    }
+
+    _openFilterTabsDialog(parentWindow, settings) {
+        const dialog = new Adw.Dialog({
+            title: 'Filter Bar Tabs',
+            content_width: 440,
+            content_height: 410,
+        });
+
+        const toolbarView = new Adw.ToolbarView();
+        const headerBar = new Adw.HeaderBar();
+        const resetBtn = new Gtk.Button({
+            icon_name: 'edit-undo-symbolic',
+            tooltip_text: 'Reset tab order and default',
+            css_classes: ['flat'],
+        });
+        resetBtn.connect('clicked', () => {
+            settings.reset('filter-tab-order');
+            settings.reset('default-filter-tab');
+        });
+        headerBar.pack_start(resetBtn);
+        toolbarView.add_top_bar(headerBar);
+
+        const contentBox = new Gtk.Box({
+            orientation: Gtk.Orientation.VERTICAL,
+            spacing: 12,
+            margin_top: 16,
+            margin_bottom: 16,
+            margin_start: 16,
+            margin_end: 16,
+        });
+
+        const descLabel = new Gtk.Label({
+            label: 'Drag rows to reorder tabs and pick which tab opens by default. You can also right-click any tab in the app grid.',
+            wrap: true,
+            xalign: 0,
+            css_classes: ['dim-label'],
+        });
+        contentBox.append(descLabel);
+
+        const listBox = new Gtk.ListBox({
+            selection_mode: Gtk.SelectionMode.NONE,
+            css_classes: ['boxed-list'],
+        });
+        contentBox.append(listBox);
+
+        const getOrder = () => {
+            const raw = settings.get_strv('filter-tab-order') || [];
+            const out = [];
+            for (const id of raw) {
+                if (FILTER_LABELS[id] && !out.includes(id))
+                    out.push(id);
+            }
+            for (const id of DEFAULT_FILTER_ORDER) {
+                if (!out.includes(id))
+                    out.push(id);
+            }
+            return out;
+        };
+
+        const rebuildList = () => {
+            let child = listBox.get_first_child();
+            while (child) {
+                const next = child.get_next_sibling();
+                listBox.remove(child);
+                child = next;
+            }
+
+            const order = getOrder();
+            const defaultId = settings.get_string('default-filter-tab') || 'all';
+
+            order.forEach((id, idx) => {
+                const isDefault = id === defaultId;
+                const row = new Adw.ActionRow({
+                    title: FILTER_LABELS[id],
+                    subtitle: isDefault ? 'Default tab on open' : '',
+                });
+
+                const dragHandle = new Gtk.Image({
+                    icon_name: 'list-drag-handle-symbolic',
+                    valign: Gtk.Align.CENTER,
+                    css_classes: ['dim-label'],
+                });
+                row.add_prefix(dragHandle);
+
+                const defaultBtn = new Gtk.Button({
+                    label: isDefault ? 'Default' : 'Set Default',
+                    valign: Gtk.Align.CENTER,
+                    css_classes: isDefault ? ['suggested-action', 'pill'] : ['flat'],
+                    sensitive: !isDefault,
+                });
+                defaultBtn.connect('clicked', () => {
+                    settings.set_string('default-filter-tab', id);
+                });
+                row.add_suffix(defaultBtn);
+
+                // GTK4 drag-and-drop reordering
+                const dragSource = new Gtk.DragSource({
+                    actions: Gdk.DragAction.MOVE,
+                });
+                dragSource.connect('prepare', () => {
+                    return Gdk.ContentProvider.new_for_value(id);
+                });
+                dragSource.connect('drag-begin', (_src, drag) => {
+                    row.opacity = 0.45;
+                    const icon = Gtk.DragIcon.get_for_drag(drag);
+                    const preview = new Gtk.Label({
+                        label: FILTER_LABELS[id],
+                        css_classes: ['card'],
+                        margin_top: 4,
+                        margin_bottom: 4,
+                        margin_start: 8,
+                        margin_end: 8,
+                    });
+                    icon.set_child(preview);
+                });
+                dragSource.connect('drag-end', () => {
+                    row.opacity = 1.0;
+                });
+                row.add_controller(dragSource);
+
+                const dropTarget = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.MOVE);
+                dropTarget.connect('drop', (_target, draggedId) => {
+                    if (typeof draggedId !== 'string' || draggedId === id)
+                        return false;
+                    const nextOrder = getOrder();
+                    const fromIdx = nextOrder.indexOf(draggedId);
+                    const toIdx = nextOrder.indexOf(id);
+                    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx)
+                        return false;
+                    nextOrder.splice(fromIdx, 1);
+                    nextOrder.splice(toIdx, 0, draggedId);
+                    settings.set_strv('filter-tab-order', nextOrder);
+                    return true;
+                });
+                row.add_controller(dropTarget);
+
+                listBox.append(row);
+            });
+        };
+
+        const orderId = settings.connect('changed::filter-tab-order', rebuildList);
+        const defId = settings.connect('changed::default-filter-tab', rebuildList);
+        dialog.connect('closed', () => {
+            settings.disconnect(orderId);
+            settings.disconnect(defId);
+        });
+
+        rebuildList();
+        toolbarView.set_content(contentBox);
+        dialog.set_child(toolbarView);
+        dialog.present(parentWindow);
     }
 
     _makeSectionResetButton(onReset) {

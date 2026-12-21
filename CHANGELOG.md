@@ -2,6 +2,18 @@
 
 All notable changes to **Floating App Grid** will be documented in this file.
 
+## [1.1.0] - 2026-12-21
+
+### Added
+- **Customizable Filter Bar Tabs:** Reorder tabs via drag-and-drop and choose any tab as the default on open from Preferences (gear button beside **Show Filter Bar**) or by right-clicking any tab directly inside the floating box.
+- **Keyboard Tab Switching:** Press `Tab` / `Shift+Tab` to cycle forward/backward through your Filter Bar tabs whether the search bar is focused or not.
+- **Drag-to-Dock Pinning:** Drag any app directly from **All Apps**, **A–Z**, **Most Recent**, **Frequent**, or **Search** onto Ubuntu Dock / Dash to Dock to pin it.
+
+### Fixed
+- **Unified Grid Styling Across All Tabs:** Synced live allocated icon size, tile size, column/row spacing, and top alignment from GNOME's native `All Apps` grid so every filter tab and Search matches `All Apps` pixel-for-pixel.
+- **Instant Window Focus on `Enter`:** Captured the real Wayland/Mutter input event timestamp synchronously on `Enter` so activating an already-open app immediately switches workspaces and raises its window instead of showing an "App is ready" notification.
+- **Aligned Preferences Switches:** Placed the Filter Bar gear button to the left of its switch so all switches stay right-aligned.
+
 ## [1.0.0] - 2026-12-14
 
 ### Added
