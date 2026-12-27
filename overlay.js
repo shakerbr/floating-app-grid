@@ -12,18 +12,32 @@ import * as AppDisplay from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as IconGrid from 'resource:///org/gnome/shell/ui/iconGrid.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as Search from 'resource:///org/gnome/shell/ui/search.js';
 
 import { AppUsageTracker } from './usageTracker.js';
 
 const FOLDER_DIALOG_ANIMATION_TIME = 200;
 
-const DEFAULT_FILTER_ORDER = ['all', 'az', 'recent', 'frequent', 'pinned'];
+const DEFAULT_FILTER_ORDER = ['all', 'az', 'custom', 'recent', 'frequent', 'pinned'];
 const FILTER_LABELS = {
     all: 'All Apps',
     az: 'A–Z',
+    custom: 'Home',
     recent: 'Most Recent',
     frequent: 'Frequent',
     pinned: 'Pinned',
+};
+
+const DIALOG_SHADE_NORMAL = new Cogl.Color({ red: 0, green: 0, blue: 0, alpha: 102 });
+const DIALOG_SHADE_TRANSPARENT = new Cogl.Color({ red: 0, green: 0, blue: 0, alpha: 0 });
+const PINNED_FOLDER_ID = '__fag_pinned_folder__';
+
+const DEFAULT_CUSTOM_SECTION_ORDER = ['pinned', 'recent', 'frequent', 'all'];
+const CUSTOM_SECTION_LABELS = {
+    pinned: 'Pinned',
+    recent: 'Most Recent',
+    frequent: 'Frequent',
+    all: 'All Apps',
 };
 
 function createVirtualPinnedFolderShim() {
@@ -180,6 +194,37 @@ class VirtualPinnedFolderIcon extends AppDisplay.AppViewItem {
     }
 });
 
+const NativeFolderProxyIcon = GObject.registerClass(
+class NativeFolderProxyIcon extends AppDisplay.AppViewItem {
+    _init(nativeFolder, onOpen) {
+        super._init({
+            style_class: 'overview-tile app-folder',
+            button_mask: St.ButtonMask.PRIMARY,
+            can_focus: true,
+        }, false);
+
+        this.add_accessible_state(Atk.StateType.EXPANDABLE);
+        this._nativeFolder = nativeFolder;
+        this._onOpen = onOpen;
+
+        this.icon = new IconGrid.BaseIcon(nativeFolder.name || '', {
+            createIcon: iconSize => nativeFolder.view.createFolderIcon(iconSize, this),
+            setSizeManually: true,
+        });
+        this.set_child(this.icon);
+        this.label_actor = this.icon.label;
+    }
+
+    vfunc_clicked() {
+        this.open();
+    }
+
+    open() {
+        if (typeof this._onOpen === 'function')
+            this._onOpen(this._nativeFolder, this);
+    }
+});
+
 const SMOOTH_FADE_DECLS = `
 uniform float fade_top;
 uniform float fade_bottom;
@@ -284,6 +329,19 @@ class FlatAppGridLayout extends Clutter.LayoutManager {
         this._topPadding = tp;
         this._bottomPadding = bp;
         this.layout_changed();
+    }
+
+    get spacing() {
+        return this._colSpacing;
+    }
+
+    set spacing(_value) {
+        // Controlled via configure() so GNOME Search's GridSearchResults style-changed
+        // handler cannot override unified tile spacing.
+    }
+
+    columnsForWidth(_width) {
+        return this._columns;
     }
 
     vfunc_get_preferred_width(_container, _forHeight) {
@@ -421,19 +479,40 @@ export class FloatingAppGridOverlay {
         this._cacheTrimTimeoutId = 0;
         this._lastContainerStyle = '';
         this._lastGridStyle = '';
+        this._lastGnomeContentStyle = '';
+        this._lastCustomBoxStyle = '';
         this._lastChildOrderKey = '';
         this._appEntries = [];
         this._appEntriesAZ = [];
         this._appEntryById = new Map();
         this._searchTileCache = new Map(); // appId -> AppDisplay.AppIcon
+        this._gnomeSearchResults = null;
+        this._gnomeSearchWrapper = null;
+
+        // Customizable Home tab caches & keyboard navigation state
+        this._customTileCache = new Map(); // `${sectionId}:${appId}` -> AppDisplay.AppIcon (short sections only)
+        this._customFolderProxies = new Map(); // folderId -> { tile, nativeFolder, sigId }
+        this._customSectionGrids = [];
+        this._customRows = [];
+        this._customFlatTiles = [];
+        this._customSelectedIndex = -1;
+        this._preserveCustomScroll = false;
+        this._folderSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.app-folders' });
 
         this._buildUI();
 
         this._installedChangedId = this._appSystem.connect('installed-changed', () => {
             this._invalidateSearchIndex();
             this._usageTracker.pruneDeletedApps(true);
-            if (this._isOpen && (this._searchQuery.length > 0 || this._activeFilter !== 'all'))
-                this._renderSearchResults();
+            if (this._isOpen) {
+                if (this._searchQuery.length > 0 || (this._activeFilter !== 'all' && this._activeFilter !== 'custom'))
+                    this._renderSearchResults();
+                else if (this._activeFilter === 'custom') {
+                    const keepScroll = this._preserveCustomScroll;
+                    this._preserveCustomScroll = false;
+                    this._renderCustomTab({ preserveScroll: keepScroll });
+                }
+            }
         });
 
         this._favoritesChangedId = this._appFavorites.connect('changed', () => {
@@ -447,8 +526,31 @@ export class FloatingAppGridOverlay {
             } else {
                 this._syncPinnedFolderTile();
             }
-            if (this._isOpen && this._activeFilter === 'pinned' && this._searchQuery.length === 0)
-                this._renderSearchResults();
+            const pinnedProxy = this._customFolderProxies.get(PINNED_FOLDER_ID);
+            if (pinnedProxy?.tile?.icon?.iconSize > 0)
+                pinnedProxy.tile.icon.update();
+            if (this._isOpen && this._searchQuery.length === 0) {
+                if (this._activeFilter === 'pinned')
+                    this._renderSearchResults();
+                else if (this._activeFilter === 'custom') {
+                    const keepScroll = this._preserveCustomScroll;
+                    this._preserveCustomScroll = false;
+                    this._renderCustomTab({ preserveScroll: keepScroll });
+                }
+            }
+        });
+
+        this._customFoldersChangedId = this._folderSettings.connect('changed::folder-children', () => {
+            if (this._isOpen && this._activeFilter === 'custom' && this._searchQuery.length === 0 &&
+                this._settings.get_string('custom-tab-all-mode') === 'native') {
+                this._scheduleLayoutRefresh();
+            }
+        });
+        this._customLayoutChangedId = global.settings.connect('changed::app-picker-layout', () => {
+            if (this._isOpen && this._activeFilter === 'custom' && this._searchQuery.length === 0 &&
+                this._settings.get_string('custom-tab-all-mode') === 'native') {
+                this._scheduleLayoutRefresh();
+            }
         });
 
         this._interfaceChangedId = this._interfaceSettings.connect('changed', () => {
@@ -491,7 +593,13 @@ export class FloatingAppGridOverlay {
             return;
         }
         if (key === 'search-placeholder') {
-            this._searchEntry.hint_text = this._settings.get_string('search-placeholder') || 'Search apps…';
+            this._searchEntry.hint_text = this._getSearchPlaceholder();
+            return;
+        }
+        if (key === 'search-mode') {
+            this._searchEntry.hint_text = this._getSearchPlaceholder();
+            if (this._isOpen && this._searchQuery.length > 0)
+                this._syncActiveView();
             return;
         }
         if (key === 'offset-x' || key === 'offset-y' ||
@@ -506,10 +614,38 @@ export class FloatingAppGridOverlay {
         }
         if (key === 'group-pinned-in-folder') {
             this._syncPinnedFolderTile();
+            if (this._isOpen && this._activeFilter === 'custom' && this._searchQuery.length === 0)
+                this._scheduleLayoutRefresh();
             return;
         }
-        if (key === 'filter-tab-order' || key === 'default-filter-tab') {
+        if (key === 'filter-tab-order' || key === 'enabled-filter-tabs' ||
+            key === 'default-filter-tab' || key === 'custom-tab-name') {
             this._rebuildFilterBar();
+            if (key !== 'custom-tab-name') {
+                const enabled = this._getEnabledFilterIds();
+                if (!enabled.includes(this._activeFilter) &&
+                    this._settings.get_boolean('show-filter-pills')) {
+                    this._activeFilter = this._getDefaultFilterTab();
+                    this._updateFilterButtonStyles();
+                    if (this._isOpen)
+                        this._syncActiveView();
+                }
+            }
+            return;
+        }
+
+        // Fast-path mode switch inside Home tab (preserve scroll position when flipping Native <-> A-Z)
+        if (key === 'custom-tab-all-mode') {
+            if (this._isOpen && this._activeFilter === 'custom' && this._searchQuery.length === 0) {
+                this._preserveCustomScroll = true;
+                this._scheduleLayoutRefresh();
+            }
+            return;
+        }
+        if (key === 'custom-tab-show-mode-switch' ||
+            key === 'custom-tab-show-headers' || key.startsWith('custom-tab-')) {
+            if (this._isOpen && this._activeFilter === 'custom' && this._searchQuery.length === 0)
+                this._scheduleLayoutRefresh();
             return;
         }
 
@@ -521,19 +657,31 @@ export class FloatingAppGridOverlay {
             key === 'search-bar-position') {
             this._measuredNativeMetrics = null;
             this._layoutDirty = true;
-            if (!this._layoutIdleId) {
-                this._layoutIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-                    this._layoutIdleId = 0;
-                    if (!this._settings || !this._container)
-                        return GLib.SOURCE_REMOVE;
-                    this._applyLayout();
-                    if (this._isOpen && (this._searchQuery.length > 0 || this._activeFilter !== 'all'))
-                        this._renderSearchResults();
-                    return GLib.SOURCE_REMOVE;
-                });
-            }
+            this._scheduleLayoutRefresh();
         }
         // All other keys (triggers, super-key, animations, close-on-*, etc.) need zero overlay work
+    }
+
+    _scheduleLayoutRefresh() {
+        if (this._layoutIdleId)
+            return;
+        this._layoutIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._layoutIdleId = 0;
+            if (!this._settings || !this._container)
+                return GLib.SOURCE_REMOVE;
+            if (this._layoutDirty)
+                this._applyLayout();
+            if (this._isOpen) {
+                if (this._searchQuery.length > 0 || (this._activeFilter !== 'all' && this._activeFilter !== 'custom'))
+                    this._renderSearchResults();
+                else if (this._activeFilter === 'custom') {
+                    const keepScroll = this._preserveCustomScroll;
+                    this._preserveCustomScroll = false;
+                    this._renderCustomTab({ preserveScroll: keepScroll });
+                }
+            }
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     get isOpen() {
@@ -549,14 +697,23 @@ export class FloatingAppGridOverlay {
         this._appEntries = [];
         this._appEntriesAZ = [];
         this._appEntryById.clear();
+        this._currentApps = [];
+        this._currentTiles = [];
+        this._selectedIndex = -1;
+        this._clearCustomTabContainers();
         this._searchGridWidget.remove_all_children();
         for (const tile of this._searchTileCache.values())
             tile.destroy();
         this._searchTileCache.clear();
+        for (const tile of this._customTileCache.values())
+            tile.destroy();
+        this._customTileCache.clear();
+        if (!this.hasOpenFolderDialog)
+            this._clearCustomFolderProxies();
     }
 
     _trimIdleSearchTileCache() {
-        if (this._isOpen || this._searchTileCache.size === 0)
+        if (this._isOpen)
             return;
         this._searchGridWidget.remove_all_children();
         this._currentApps = [];
@@ -565,6 +722,15 @@ export class FloatingAppGridOverlay {
         for (const tile of this._searchTileCache.values())
             tile.destroy();
         this._searchTileCache.clear();
+
+        this._clearCustomTabContainers();
+        for (const tile of this._customTileCache.values())
+            tile.destroy();
+        this._customTileCache.clear();
+        if (!this.hasOpenFolderDialog)
+            this._clearCustomFolderProxies();
+        if (this._gnomeSearchResults && this._searchQuery.length === 0)
+            this._gnomeSearchResults._clearDisplay?.();
     }
 
     _ensureSearchIndex() {
@@ -723,6 +889,7 @@ export class FloatingAppGridOverlay {
 
             // Clicking inside the box clears keyboard grid highlight and unfocuses search if outside it
             this._clearGridSelection();
+            this._clearCustomSelection();
             if (this._searchEntry.visible) {
                 const [sx, sy] = this._searchEntry.get_transformed_position();
                 const [sw, sh] = this._searchEntry.get_transformed_size();
@@ -820,8 +987,39 @@ export class FloatingAppGridOverlay {
             if (event.type() !== Clutter.EventType.KEY_PRESS)
                 return Clutter.EVENT_PROPAGATE;
             const sym = event.get_key_symbol();
+
+            // Full GNOME Search mode: hand Down / Right-at-end / Tab to SearchResultsView
+            if (this._isUsingGnomeSearch()) {
+                if (this._gnomeSearchResults) {
+                    if (sym === Clutter.KEY_Tab) {
+                        this._gnomeSearchResults.navigateFocus(St.DirectionType.TAB_FORWARD);
+                        return Clutter.EVENT_STOP;
+                    }
+                    if (sym === Clutter.KEY_ISO_Left_Tab) {
+                        this._gnomeSearchResults.navigateFocus(St.DirectionType.TAB_BACKWARD);
+                        return Clutter.EVENT_STOP;
+                    }
+                    if (sym === Clutter.KEY_Down) {
+                        this._gnomeSearchResults.navigateFocus(St.DirectionType.DOWN);
+                        return Clutter.EVENT_STOP;
+                    }
+                    if (sym === Clutter.KEY_Right && this._searchEntry.clutter_text.cursor_position === -1) {
+                        this._gnomeSearchResults.navigateFocus(St.DirectionType.RIGHT);
+                        return Clutter.EVENT_STOP;
+                    }
+                }
+                return Clutter.EVENT_PROPAGATE;
+            }
+
             if (this._handleTabSwitchKey(sym, event.get_state()))
                 return Clutter.EVENT_STOP;
+            if (this._searchQuery.length === 0 && this._activeFilter === 'custom') {
+                if (this._handleCustomNavigationKey(sym)) {
+                    this._container.grab_key_focus();
+                    return Clutter.EVENT_STOP;
+                }
+                return Clutter.EVENT_PROPAGATE;
+            }
             const usingListGrid = this._searchQuery.length > 0 || this._activeFilter !== 'all';
             if (usingListGrid && this._currentApps.length > 0) {
                 if (this._handleSearchNavigationKey(sym))
@@ -843,6 +1041,15 @@ export class FloatingAppGridOverlay {
         });
 
         this._searchEntry.clutter_text.connect('activate', () => {
+            if (this._isUsingGnomeSearch() && this._gnomeSearchResults) {
+                if (this._settings.get_boolean('launch-first-on-enter')) {
+                    const defId = this._gnomeSearchResults._defaultResult?.metaInfo?.id;
+                    if (defId && this._appEntryById.has(defId) && this._usageTracker)
+                        this._usageTracker.recordLaunch(defId);
+                    this._gnomeSearchResults.activateDefault();
+                }
+                return;
+            }
             if (this._settings.get_boolean('launch-first-on-enter') && this._currentApps.length > 0) {
                 const idx = this._selectedIndex >= 0 && this._selectedIndex < this._currentApps.length
                     ? this._selectedIndex
@@ -935,7 +1142,8 @@ export class FloatingAppGridOverlay {
             };
         }
 
-        // 2. Instant Search & Filter views using REAL AppDisplay.AppIcon tiles in an IconGrid-style layout
+        // 2. ONE single shared St.ScrollView for ALL scrollable views:
+        //    Search/Filters, Home tab, and GNOME Search — identical fade, clipping, and #appDisplay styling!
         this._searchGridLayout = new FlatAppGridLayout();
         this._searchGridWidget = new St.Widget({
             layout_manager: this._searchGridLayout,
@@ -944,39 +1152,38 @@ export class FloatingAppGridOverlay {
             x_align: Clutter.ActorAlign.FILL,
             y_align: Clutter.ActorAlign.START,
         });
-        this._searchGridWrapper = new St.BoxLayout({
+
+        this._customSectionsBox = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            style_class: 'fag-custom-sections',
+            visible: false,
+            x_expand: true,
+            y_expand: false,
+            x_align: Clutter.ActorAlign.FILL,
+            y_align: Clutter.ActorAlign.START,
+        });
+
+        this._sharedScrollContent = new St.BoxLayout({
             orientation: Clutter.Orientation.VERTICAL,
             x_expand: true,
             y_expand: false,
             x_align: Clutter.ActorAlign.FILL,
             y_align: Clutter.ActorAlign.START,
         });
-        this._searchGridWrapper.add_child(this._searchGridWidget);
+        this._sharedScrollContent.add_child(this._searchGridWidget);
+        this._sharedScrollContent.add_child(this._customSectionsBox);
 
-        this._searchScrollView = new St.ScrollView({
-            name: 'appDisplay',
-            style_class: 'fag-search-scroll',
+        this._sharedScrollView = new St.ScrollView({
             visible: false,
             x_expand: true,
             y_expand: true,
-            overlay_scrollbars: true,
-            enable_mouse_scrolling: true,
-            hscrollbar_policy: St.PolicyType.NEVER,
-            vscrollbar_policy: St.PolicyType.EXTERNAL,
-            child: this._searchGridWrapper,
+            child: this._sharedScrollContent,
         });
+        this._configureSmoothScrollView(this._sharedScrollView, this._sharedScrollContent);
 
-        // Silky cubic smoothstep fade shader with 6px dead-zero edge buffer (zero sharp clip!)
-        this._searchFadeEffect = new SmoothScrollFadeEffect(56.0);
-        this._searchScrollView.add_effect_with_name('fag-smooth-fade', this._searchFadeEffect);
-        const updateSearchFade = () => this._updateSearchFade();
-        this._searchScrollView.connect('notify::allocation', updateSearchFade);
-        const vAdj = this._searchScrollView.vadjustment;
-        if (vAdj) {
-            vAdj.connect('notify::value', updateSearchFade);
-            vAdj.connect('notify::upper', updateSearchFade);
-            vAdj.connect('notify::page-size', updateSearchFade);
-        }
+        // Aliases pointing to the single shared scroll view
+        this._searchScrollView = this._sharedScrollView;
+        this._customScrollView = this._sharedScrollView;
 
         this._emptyLabel = new St.Label({
             style_class: 'fag-empty-label',
@@ -984,7 +1191,7 @@ export class FloatingAppGridOverlay {
             x_expand: true,
         });
 
-        this._contentBin.add_child(this._searchScrollView);
+        this._contentBin.add_child(this._sharedScrollView);
 
         this._container.add_child(this._searchEntry);
         this._container.add_child(this._contentBin);
@@ -1121,7 +1328,11 @@ export class FloatingAppGridOverlay {
         }
 
         // Sync cached search tiles as well (only resize tiles currently on stage to avoid theme_node warnings)
+        const customOverrides = this._activeFilter === 'custom' &&
+            this._settings.get_boolean('custom-tab-override-style');
         for (const tile of this._searchTileCache.values()) {
+            if (customOverrides && tile._fagSectionGrid)
+                continue;
             if (tile.get_parent() && tile.icon && tile.icon.iconSize !== iconSize &&
                 typeof tile.icon.setIconSize === 'function')
                 tile.icon.setIconSize(iconSize);
@@ -1136,6 +1347,12 @@ export class FloatingAppGridOverlay {
         }
 
         this._syncSearchGridStyle();
+        this._syncGnomeSearchAppearance();
+
+        if (this._isOpen && this._activeFilter === 'custom' && this._searchQuery.length === 0 &&
+            !this._settings.get_boolean('custom-tab-override-style')) {
+            this._renderCustomTab();
+        }
     }
 
     _applyLayout() {
@@ -1148,14 +1365,18 @@ export class FloatingAppGridOverlay {
         const showSearch = this._settings.get_boolean('show-search-bar');
         const showFilterBar = this._settings.get_boolean('show-filter-pills');
         const searchPos = this._settings.get_string('search-bar-position');
-        const placeholder = this._settings.get_string('search-placeholder') || 'Search apps…';
+        const placeholder = this._getSearchPlaceholder();
 
         this._searchEntry.visible = showSearch;
         this._searchEntry.hint_text = placeholder;
         this._filterBar.visible = showFilterBar;
-        if (!showFilterBar && this._activeFilter !== 'all') {
-            this._activeFilter = 'all';
-            this._updateFilterButtonStyles();
+        if (!showFilterBar) {
+            const defTab = this._getDefaultFilterTab();
+            const target = (defTab === 'custom' || defTab === 'all') ? defTab : 'all';
+            if (this._activeFilter !== target) {
+                this._activeFilter = target;
+                this._updateFilterButtonStyles();
+            }
         }
 
         // Only re-parent container children when visibility or search-bar position actually changed
@@ -1251,11 +1472,17 @@ export class FloatingAppGridOverlay {
         this._swipeDy = 0;
         this._closeTabContextMenu();
         this._clearGridSelection();
+        this._clearCustomSelection();
         this._searchQuery = '';
         if (!this._settings.get_boolean('show-filter-pills')) {
-            this._activeFilter = 'all';
+            const defTab = this._getDefaultFilterTab();
+            this._activeFilter = (defTab === 'custom' || defTab === 'all') ? defTab : 'all';
         } else if (!this._hasOpenedOnce || !this._settings.get_boolean('remember-last-filter')) {
             this._activeFilter = this._getDefaultFilterTab();
+        } else {
+            const enabled = this._getEnabledFilterIds();
+            if (!enabled.includes(this._activeFilter))
+                this._activeFilter = this._getDefaultFilterTab();
         }
         this._hasOpenedOnce = true;
         this._updateFilterButtonStyles();
@@ -1349,6 +1576,12 @@ export class FloatingAppGridOverlay {
         this._clearGridSelection();
 
         this._closeTabContextMenu();
+        if (this._gnomeSearchResults) {
+            this._gnomeSearchResults.highlightDefault(false);
+            this._gnomeSearchResults.setTerms([]);
+        }
+        if (this._gnomeSearchWrapper)
+            this._gnomeSearchWrapper.visible = false;
         if (this._backdrop)
             this._backdrop.remove_clip();
         if (this._nativeAppDisplay?._currentDialog)
@@ -1421,7 +1654,7 @@ export class FloatingAppGridOverlay {
             this.open(opts);
     }
 
-    _getOrderedFilterIds() {
+    _getAllOrderedFilterIds() {
         let saved = [];
         try {
             saved = this._settings?.get_strv('filter-tab-order') || [];
@@ -1440,15 +1673,42 @@ export class FloatingAppGridOverlay {
         return result;
     }
 
+    _getEnabledFilterIds() {
+        let enabled = [];
+        try {
+            enabled = this._settings?.get_strv('enabled-filter-tabs') || [];
+        } catch (_e) {
+            enabled = [];
+        }
+        const ordered = this._getAllOrderedFilterIds();
+        const filtered = ordered.filter(id => enabled.includes(id));
+        return filtered.length > 0 ? filtered : [ordered[0] || 'all'];
+    }
+
+    _getOrderedFilterIds() {
+        return this._getEnabledFilterIds();
+    }
+
     _getDefaultFilterTab() {
+        const showBar = this._settings?.get_boolean('show-filter-pills');
+        const enabled = this._getEnabledFilterIds();
         try {
             const def = this._settings?.get_string('default-filter-tab');
-            if (def && FILTER_LABELS[def])
+            if (def && FILTER_LABELS[def] && (!showBar || enabled.includes(def)))
                 return def;
         } catch (_e) {
             // fallback
         }
-        return 'all';
+        return enabled[0] || 'all';
+    }
+
+    _getCustomTabLabel() {
+        const raw = this._settings?.get_string('custom-tab-name')?.trim();
+        return raw && raw.length > 0 ? raw : 'Home';
+    }
+
+    _getFilterLabel(id) {
+        return id === 'custom' ? this._getCustomTabLabel() : (FILTER_LABELS[id] || id);
     }
 
     _rebuildFilterBar() {
@@ -1461,7 +1721,7 @@ export class FloatingAppGridOverlay {
         const order = this._getOrderedFilterIds();
         for (const id of order) {
             const btn = new St.Button({
-                label: FILTER_LABELS[id],
+                label: this._getFilterLabel(id),
                 style_class: 'fag-filter-pill',
                 can_focus: true,
                 reactive: true,
@@ -1627,13 +1887,13 @@ export class FloatingAppGridOverlay {
             return;
         const pad = this._settings.get_int('box-padding');
         const radius = this._settings.get_int('corner-radius');
-        const useListGrid = this._searchQuery.length > 0 || this._activeFilter !== 'all';
+        const isScrollable = this._searchQuery.length > 0 || this._activeFilter !== 'all';
         const searchBottom = this._settings.get_boolean('show-search-bar') &&
             this._settings.get_string('search-bar-position') === 'bottom';
-        // When showing scrollable Search/Filter views (with search at top), remove bottom
+        // When showing scrollable Search/Filter/Home views (with search at top), remove bottom
         // container padding so the scroll viewport & fade extend cleanly to the bottom edge
         // without negative margins or losing vertical space.
-        const bottomPad = (useListGrid && !searchBottom) ? 0 : pad;
+        const bottomPad = (isScrollable && !searchBottom) ? 0 : pad;
         const style = `padding: ${pad}px ${pad}px ${bottomPad}px ${pad}px; border-radius: ${radius}px;`;
         if (style !== this._lastContainerStyle) {
             this._lastContainerStyle = style;
@@ -1698,19 +1958,1012 @@ export class FloatingAppGridOverlay {
         };
     }
 
+    _getSearchPlaceholder() {
+        const custom = this._settings?.get_string('search-placeholder');
+        const mode = this._settings?.get_string('search-mode') || 'apps';
+        if (mode === 'gnome' && (!custom || custom === 'Search apps…'))
+            return 'Search…';
+        return custom || 'Search apps…';
+    }
+
+    _isUsingGnomeSearch() {
+        return this._searchQuery.length > 0 &&
+            this._settings?.get_string('search-mode') === 'gnome';
+    }
+
+    // Single shared scroll-view configuration used by Search/Filters, Home, and GNOME Search
+    // so smooth top/bottom clipping, scrollbar policy, and #appDisplay styling stay 100% identical.
+    _configureSmoothScrollView(scrollView, contentActor = null) {
+        if (!scrollView)
+            return;
+        scrollView.name = 'appDisplay';
+        scrollView.remove_style_class_name('vfade');
+        scrollView.style_class = 'fag-scroll-view';
+        scrollView.overlay_scrollbars = true;
+        scrollView.enable_mouse_scrolling = true;
+        scrollView.hscrollbar_policy = St.PolicyType.NEVER;
+        scrollView.vscrollbar_policy = St.PolicyType.EXTERNAL;
+
+        const fadeEffect = new SmoothScrollFadeEffect(56.0);
+        scrollView.add_effect_with_name('fag-smooth-fade', fadeEffect);
+
+        const updateFade = () => {
+            const adj = scrollView.vadjustment;
+            const h = scrollView.height;
+            if (!adj || h <= 0)
+                return;
+            const val = adj.value;
+            const maxScroll = Math.max(0, adj.upper - adj.page_size);
+            const fTop = Math.min(1.0, Math.max(0.0, val / 16.0));
+            const fBot = maxScroll > 1.0 ? Math.min(1.0, Math.max(0.0, (maxScroll - val) / 16.0)) : 0.0;
+            fadeEffect.update(fTop, fBot, h);
+        };
+
+        scrollView._fagUpdateFade = updateFade;
+        scrollView.connect('notify::allocation', updateFade);
+        if (contentActor)
+            contentActor.connect('notify::allocation', updateFade);
+        const adj = scrollView.vadjustment;
+        if (adj) {
+            adj.connect('notify::value', updateFade);
+            adj.connect('notify::upper', updateFade);
+            adj.connect('notify::page-size', updateFade);
+        }
+    }
+
+    _syncGnomeSearchAppearance() {
+        if (!this._gnomeSearchResults)
+            return;
+        const m = this._computeFlatGridMetrics();
+        const iconSize = this._getNativeIconSize();
+        const showLabels = this._settings.get_boolean('show-app-labels');
+        const showRunningDot = this._settings.get_boolean('show-running-indicator');
+
+        // Match top/bottom fade clearance to FlatAppGridLayout & Home tab inside the shared ScrollView
+        if (this._gnomeSearchResults._content) {
+            const nextStyle = `padding: ${m.topPadding}px 0px ${m.bottomPadding}px 0px;`;
+            if (nextStyle !== this._lastGnomeContentStyle) {
+                this._lastGnomeContentStyle = nextStyle;
+                this._gnomeSearchResults._content.set_style(nextStyle);
+            }
+        }
+
+        // Reuse the EXACT same FlatAppGridLayout & metrics as Apps Only / Filter Tabs / Home
+        for (const provider of this._gnomeSearchResults._providers || []) {
+            const grid = provider.display?._grid;
+            if (!grid)
+                continue;
+            if (grid.layout_manager instanceof FlatAppGridLayout) {
+                grid.layout_manager.configure({
+                    columns: m.columns,
+                    cellSize: m.cellSize,
+                    colSpacing: m.colSpacing,
+                    rowSpacing: m.rowSpacing,
+                    topPadding: 0,
+                    bottomPadding: 14,
+                });
+            }
+            let idx = 0;
+            for (let child = grid.get_first_child(); child !== null; child = child.get_next_sibling()) {
+                child._fagIndex = idx++;
+                this._styleGnomeSearchTile(child, iconSize, showLabels, showRunningDot);
+            }
+        }
+    }
+
+    _styleGnomeSearchTile(tile, iconSize, showLabels, showRunningDot) {
+        if (!tile)
+            return;
+        tile.add_style_class_name('fag-search-tile');
+        tile.set_style(null);
+        if (tile.icon?._setSizeManually && tile.icon.iconSize !== iconSize &&
+            typeof tile.icon.setIconSize === 'function')
+            tile.icon.setIconSize(iconSize);
+        this._applyTileAppearance(tile, showLabels, showRunningDot);
+    }
+
+    _ensureGnomeSearchResults() {
+        if (this._gnomeSearchResults)
+            return this._gnomeSearchResults;
+
+        const resultsView = new Search.SearchResultsView();
+
+        // Mount GNOME Search's content & status box directly inside our ONE shared ScrollView
+        // so it inherits the exact same SmoothScrollFadeEffect, clipping, and #appDisplay styling!
+        const innerScroll = resultsView._scrollView;
+        if (innerScroll && resultsView._content) {
+            innerScroll.child = null;
+            innerScroll.destroy();
+        }
+        if (resultsView._statusContainer?.get_parent() === resultsView)
+            resultsView.remove_child(resultsView._statusContainer);
+
+        resultsView._scrollView = this._sharedScrollView;
+
+        // SearchResultsView._updateSearchProgress sets `this._scrollView.visible = haveResults`.
+        // Since _scrollView is our shared ScrollView, never let GNOME Search hide it when
+        // clearing the query back to another tab (or when showing GNOME Search's status text).
+        const origUpdateProgress = resultsView._updateSearchProgress.bind(resultsView);
+        resultsView._updateSearchProgress = () => {
+            origUpdateProgress();
+            if (!this._isUsingGnomeSearch()) {
+                const useCustom = this._searchQuery.length === 0 && this._activeFilter === 'custom';
+                const useListGrid = this._searchQuery.length > 0 || (!useCustom && this._activeFilter !== 'all');
+                this._sharedScrollView.visible = useListGrid || useCustom;
+            } else {
+                this._sharedScrollView.visible = true;
+                if (resultsView._content)
+                    resultsView._content.visible = !resultsView._statusContainer?.visible;
+            }
+        };
+
+        this._gnomeSearchWrapper = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            style_class: 'fag-gnome-search',
+            visible: false,
+            x_expand: true,
+            y_expand: false,
+            x_align: Clutter.ActorAlign.FILL,
+            y_align: Clutter.ActorAlign.START,
+        });
+        if (resultsView._content) {
+            resultsView._content.clip_to_allocation = false;
+            this._gnomeSearchWrapper.add_child(resultsView._content);
+        }
+        if (resultsView._statusContainer)
+            this._gnomeSearchWrapper.add_child(resultsView._statusContainer);
+
+        global.focus_manager.add_group(this._gnomeSearchWrapper);
+        resultsView.navigateFocus = direction => {
+            const rtl = this._gnomeSearchWrapper.get_text_direction() === Clutter.TextDirection.RTL;
+            if (direction === St.DirectionType.TAB_BACKWARD ||
+                direction === (rtl ? St.DirectionType.RIGHT : St.DirectionType.LEFT) ||
+                direction === St.DirectionType.UP) {
+                this._gnomeSearchWrapper.navigate_focus(null, direction, false);
+                return;
+            }
+            this._gnomeSearchWrapper.navigate_focus(resultsView._defaultResult ?? null, direction, false);
+        };
+
+        // Plug our EXACT SAME FlatAppGridLayout + AppIcon directly into GNOME Search's grid providers
+        // so app tiles have identical size, column count, spacing, hover-expansion, and zero clipping!
+        for (const provider of resultsView._providers || []) {
+            if (provider.id === 'applications' && typeof provider.createResultObject === 'function') {
+                const origCreate = provider.createResultObject.bind(provider);
+                provider.createResultObject = resultMeta => {
+                    if (resultMeta.id.endsWith('.desktop')) {
+                        const app = this._appSystem.lookup_app(resultMeta.id);
+                        if (app) {
+                            return new AppDisplay.AppIcon(app, {
+                                isDraggable: global.settings.is_writable('favorite-apps'),
+                                expandTitleOnHover: true,
+                            });
+                        }
+                    }
+                    return origCreate(resultMeta);
+                };
+            }
+            const display = provider.display;
+            const grid = display?._grid;
+            if (!grid)
+                continue;
+
+            const flatLayout = new FlatAppGridLayout();
+            grid.layout_manager = flatLayout;
+            grid.clip_to_allocation = false;
+            grid.x_expand = true;
+            grid.x_align = Clutter.ActorAlign.FILL;
+
+            display.clip_to_allocation = false;
+            if (display._resultDisplayBin) {
+                display._resultDisplayBin.clip_to_allocation = false;
+                if (display._resultDisplayBin.child) {
+                    display._resultDisplayBin.child.clip_to_allocation = false;
+                    display._resultDisplayBin.child.x_expand = true;
+                    display._resultDisplayBin.child.x_align = Clutter.ActorAlign.FILL;
+                }
+            }
+
+            display._getMaxDisplayedResults = () => this._computeFlatGridMetrics().columns;
+
+            grid.connect('child-added', (_g, child) => {
+                let idx = 0;
+                for (let c = grid.get_first_child(); c !== null; c = c.get_next_sibling())
+                    c._fagIndex = idx++;
+                this._styleGnomeSearchTile(
+                    child,
+                    this._getNativeIconSize(),
+                    this._settings.get_boolean('show-app-labels'),
+                    this._settings.get_boolean('show-running-indicator')
+                );
+                if (!child._fagHoverRaiseConnected) {
+                    child._fagHoverRaiseConnected = true;
+                    child.connect('notify::hover', () => {
+                        if (child.hover && child.get_parent() === grid)
+                            grid.set_child_above_sibling(child, null);
+                    });
+                }
+            });
+        }
+
+        this._gnomeSearchResults = resultsView;
+        this._sharedScrollContent.add_child(this._gnomeSearchWrapper);
+        this._syncGnomeSearchAppearance();
+        return resultsView;
+    }
+
     _syncActiveView() {
-        const useListGrid = this._searchQuery.length > 0 || this._activeFilter !== 'all';
-        if (useListGrid && this._nativeAppDisplay.visible)
+        const useGnomeSearch = this._isUsingGnomeSearch();
+        const useCustom = this._searchQuery.length === 0 && this._activeFilter === 'custom';
+        const useListGrid = !useGnomeSearch &&
+            (this._searchQuery.length > 0 || (!useCustom && this._activeFilter !== 'all'));
+        const useSharedScroll = useGnomeSearch || useListGrid || useCustom;
+        if (useSharedScroll && this._nativeAppDisplay.visible)
             this._captureNativeGridMetrics();
 
-        this._nativeAppDisplay.visible = !useListGrid;
-        this._searchScrollView.visible = useListGrid;
+        this._nativeAppDisplay.visible = !useSharedScroll;
+        this._sharedScrollView.visible = useSharedScroll;
+        this._searchGridWidget.visible = useListGrid;
+        this._customSectionsBox.visible = useCustom;
+        if (this._gnomeSearchWrapper)
+            this._gnomeSearchWrapper.visible = useGnomeSearch;
         this._syncContainerPadding();
 
-        if (useListGrid) {
-            this._clearGridSelection();
-            this._renderSearchResults();
+        if (!useListGrid) {
+            this._searchGridWidget.remove_all_children();
+            this._currentApps = [];
+            this._currentTiles = [];
+            this._selectedIndex = -1;
         }
+        if (!useCustom)
+            this._clearCustomTabContainers();
+
+        if (useGnomeSearch) {
+            this._clearGridSelection();
+            this._clearCustomSelection();
+            const resultsView = this._ensureGnomeSearchResults();
+            this._gnomeSearchWrapper.visible = true;
+            const raw = (this._searchEntry.get_text() || '').trim();
+            const terms = raw ? raw.split(/\s+/) : [];
+            resultsView.setTerms(terms);
+            resultsView.highlightDefault(this._settings.get_boolean('launch-first-on-enter'));
+            this._syncGnomeSearchAppearance();
+            if (this._sharedScrollView.vadjustment)
+                this._sharedScrollView.vadjustment.value = 0;
+            this._sharedScrollView._fagUpdateFade?.();
+        } else {
+            if (this._gnomeSearchResults) {
+                this._gnomeSearchResults.highlightDefault(false);
+                this._gnomeSearchResults.setTerms([]);
+            }
+            if (useListGrid) {
+                this._clearGridSelection();
+                this._clearCustomSelection();
+                this._renderSearchResults();
+            } else if (useCustom) {
+                this._clearGridSelection();
+                this._renderCustomTab();
+            }
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    // Customizable Home Tab (Unified Vertically-Scrollable View)
+    // ══════════════════════════════════════════════════════════════════
+
+    _getCustomSectionOrder() {
+        let saved = [];
+        try {
+            saved = this._settings?.get_strv('custom-tab-section-order') || [];
+        } catch (_e) {
+            saved = [];
+        }
+        const out = [];
+        for (const id of saved) {
+            if (CUSTOM_SECTION_LABELS[id] && !out.includes(id))
+                out.push(id);
+        }
+        for (const id of DEFAULT_CUSTOM_SECTION_ORDER) {
+            if (!out.includes(id))
+                out.push(id);
+        }
+        return out;
+    }
+
+    _computeCustomTabMetrics() {
+        const sectionSpacing = this._settings.get_int('custom-tab-section-spacing');
+        const overrideStyle = this._settings.get_boolean('custom-tab-override-style');
+
+        if (!overrideStyle) {
+            const m = this._computeFlatGridMetrics();
+            return {
+                columns: m.columns,
+                cellSize: m.cellSize,
+                colSpacing: m.colSpacing,
+                rowSpacing: m.rowSpacing,
+                iconSize: this._getNativeIconSize(),
+                sectionSpacing,
+                showLabels: this._settings.get_boolean('show-app-labels'),
+                showRunningDot: this._settings.get_boolean('show-running-indicator'),
+            };
+        }
+
+        const iconSize = this._settings.get_int('custom-tab-icon-size');
+        const spacing = this._settings.get_int('custom-tab-tile-spacing');
+        const requestedCols = this._settings.get_int('custom-tab-columns');
+        const m = this._computeGridMetricsFor(iconSize, spacing, requestedCols);
+        return {
+            columns: m.columns,
+            cellSize: m.cellSize,
+            colSpacing: m.colSpacing,
+            rowSpacing: m.rowSpacing,
+            iconSize,
+            sectionSpacing,
+            showLabels: this._settings.get_boolean('custom-tab-show-labels'),
+            showRunningDot: this._settings.get_boolean('custom-tab-show-running-dot'),
+        };
+    }
+
+    _updateCustomFade() {
+        this._customScrollView?._fagUpdateFade?.();
+    }
+
+    _clearCustomSelection() {
+        if (this._customSelectedIndex >= 0 && this._customSelectedIndex < this._customFlatTiles.length) {
+            this._customFlatTiles[this._customSelectedIndex].remove_style_pseudo_class('selected');
+        }
+        this._customSelectedIndex = -1;
+    }
+
+    _clearCustomFolderProxies() {
+        for (const rec of this._customFolderProxies.values()) {
+            if (rec.sigId && rec.nativeFolder) {
+                try {
+                    if (rec.sigTarget)
+                        rec.sigTarget.disconnect(rec.sigId);
+                } catch (_e) {
+                    // ignore already-disposed signal target
+                }
+            }
+            if (rec.nativeFolder?._dialog?._fagProxySource === rec.tile)
+                rec.nativeFolder._dialog._fagProxySource = null;
+            rec.tile.destroy();
+        }
+        this._customFolderProxies.clear();
+    }
+
+    _clearCustomTabContainers() {
+        this._clearCustomSelection();
+        // Detach cached tiles/folders and shared _emptyLabel BEFORE destroying wrappers
+        // so caches and _emptyLabel survive intact across tab switches!
+        for (const grid of this._customSectionGrids)
+            grid.remove_all_children();
+        if (this._emptyLabel?.get_parent() === this._customSectionsBox)
+            this._customSectionsBox.remove_child(this._emptyLabel);
+        this._customSectionGrids = [];
+        this._customRows = [];
+        this._customFlatTiles = [];
+        if (this._customSectionsBox)
+            this._customSectionsBox.destroy_all_children();
+    }
+
+    _getOrCreateCustomAppTile(sectionId, app) {
+        // Reuse the shared search tile cache for the full 'all' section (A-Z mode)
+        // since _searchScrollView and _customScrollView are mutually exclusive.
+        if (sectionId === 'all') {
+            const entry = this._appEntryById.get(app.get_id()) || { app, id: app.get_id() };
+            return this._getOrCreateSearchTile(entry);
+        }
+
+        const id = app.get_id();
+        const key = `${sectionId}:${id}`;
+        let tile = this._customTileCache.get(key);
+        if (tile)
+            return tile;
+
+        const isDraggable = global.settings.is_writable('favorite-apps');
+        tile = new AppDisplay.AppIcon(app, {
+            isDraggable,
+            expandTitleOnHover: true,
+        });
+        tile.add_style_class_name('fag-search-tile');
+        tile.connect('notify::hover', () => {
+            if (!tile.hover)
+                return;
+            if (tile._fagSectionGrid && tile.get_parent() === tile._fagSectionGrid)
+                tile._fagSectionGrid.set_child_above_sibling(tile, null);
+        });
+        this._customTileCache.set(key, tile);
+        return tile;
+    }
+
+    _ensureProxyDialogPatches(dialog) {
+        if (dialog._fagProxyPatched)
+            return;
+        dialog._fagProxyPatched = true;
+
+        const origZoomIn = dialog._zoomAndFadeIn.bind(dialog);
+        const origZoomOut = dialog._zoomAndFadeOut.bind(dialog);
+
+        dialog._zoomAndFadeIn = function () {
+            const proxy = this._fagProxySource;
+            if (!proxy || !proxy.mapped || this.child.width <= 0 || this.child.height <= 0) {
+                if (proxy) {
+                    this.child.set({ translation_x: 0, translation_y: 0, scale_x: 1, scale_y: 1, opacity: 255 });
+                    this.background_color = DIALOG_SHADE_NORMAL;
+                    this._needsZoomAndFade = false;
+                    return;
+                }
+                origZoomIn();
+                return;
+            }
+
+            const [sourceX, sourceY] = proxy.get_transformed_position();
+            const [dialogX, dialogY] = this.child.get_transformed_position();
+            this.child.set({
+                translation_x: sourceX - dialogX,
+                translation_y: sourceY - dialogY,
+                scale_x: Math.max(0.05, proxy.width / this.child.width),
+                scale_y: Math.max(0.05, proxy.height / this.child.height),
+                opacity: 0,
+            });
+            this.ease({
+                background_color: DIALOG_SHADE_NORMAL,
+                duration: FOLDER_DIALOG_ANIMATION_TIME,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+            this.child.ease({
+                translation_x: 0,
+                translation_y: 0,
+                scale_x: 1,
+                scale_y: 1,
+                opacity: 255,
+                duration: FOLDER_DIALOG_ANIMATION_TIME,
+                mode: Clutter.AnimationMode.EASE_OUT_EXPO,
+            });
+            this._needsZoomAndFade = false;
+        };
+
+        dialog._zoomAndFadeOut = function () {
+            if (!this._isOpen)
+                return;
+            const proxy = this._fagProxySource;
+            if (!proxy) {
+                origZoomOut();
+                return;
+            }
+            if (!proxy.mapped || this.child.width <= 0 || this.child.height <= 0) {
+                this.hide();
+                this._popdownCallbacks.forEach(func => func());
+                this._popdownCallbacks = [];
+                this._needsZoomAndFade = false;
+                return;
+            }
+            const [sourceX, sourceY] = proxy.get_transformed_position();
+            const [dialogX, dialogY] = this.child.get_transformed_position();
+            this.ease({
+                background_color: DIALOG_SHADE_TRANSPARENT,
+                duration: FOLDER_DIALOG_ANIMATION_TIME,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+            this.child.ease({
+                opacity: 0,
+                duration: FOLDER_DIALOG_ANIMATION_TIME,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+            this.child.ease({
+                translation_x: sourceX - dialogX,
+                translation_y: sourceY - dialogY,
+                scale_x: Math.max(0.05, proxy.width / this.child.width),
+                scale_y: Math.max(0.05, proxy.height / this.child.height),
+                duration: FOLDER_DIALOG_ANIMATION_TIME,
+                mode: Clutter.AnimationMode.EASE_OUT_EXPO,
+                onComplete: () => {
+                    this.child.set({ translation_x: 0, translation_y: 0, scale_x: 1, scale_y: 1, opacity: 255 });
+                    this.hide();
+                    this._popdownCallbacks.forEach(func => func());
+                    this._popdownCallbacks = [];
+                },
+            });
+            this._needsZoomAndFade = false;
+        };
+
+        dialog.connect('open-state-changed', (_popup, isOpen) => {
+            const proxy = dialog._fagProxySource;
+            if (!proxy)
+                return;
+            const duration = FOLDER_DIALOG_ANIMATION_TIME / 2;
+            const mode = isOpen
+                ? Clutter.AnimationMode.EASE_OUT_QUAD
+                : Clutter.AnimationMode.EASE_IN_QUAD;
+            try {
+                proxy.ease({
+                    opacity: isOpen ? 0 : 255,
+                    duration,
+                    mode,
+                    delay: isOpen ? 0 : FOLDER_DIALOG_ANIMATION_TIME - duration,
+                });
+                if (isOpen)
+                    proxy.add_accessible_state(Atk.StateType.EXPANDED);
+                else
+                    proxy.remove_accessible_state(Atk.StateType.EXPANDED);
+            } catch (_e) {
+                // ignore if proxy was removed mid-close
+            }
+            if (!isOpen)
+                dialog._fagProxySource = null;
+        });
+    }
+
+    _openNativeFolderFromProxy(nativeFolder, proxyTile) {
+        if (!nativeFolder || typeof nativeFolder._ensureFolderDialog !== 'function')
+            return;
+        nativeFolder._ensureFolderDialog();
+        const dialog = nativeFolder._dialog;
+        if (!dialog)
+            return;
+        this._ensureProxyDialogPatches(dialog);
+        dialog._fagProxySource = proxyTile;
+        if (nativeFolder.view?._scrollView?.vadjustment)
+            nativeFolder.view._scrollView.vadjustment.value = 0;
+        dialog.popup();
+    }
+
+    _getOrCreateCustomFolderProxy(folderId, nativeFolder) {
+        const existing = this._customFolderProxies.get(folderId);
+        if (existing && existing.nativeFolder === nativeFolder) {
+            const nextName = nativeFolder.name || '';
+            if (existing.tile.icon?.label && existing.tile.icon.label.text !== nextName)
+                existing.tile.icon.label.text = nextName;
+            return existing.tile;
+        }
+        if (existing) {
+            if (existing.sigId && existing.sigTarget) {
+                try {
+                    existing.sigTarget.disconnect(existing.sigId);
+                } catch (_e) {
+                    // ignore
+                }
+            }
+            existing.tile.destroy();
+            this._customFolderProxies.delete(folderId);
+        }
+
+        // Inherit directly from AppDisplay.AppViewItem (exact same base class, BaseIcon,
+        // styling, and hover expansion as FolderIcon in All Apps) while reusing the real
+        // native FolderView & AppFolderDialog with zero duplicate FolderView trees.
+        const tile = new NativeFolderProxyIcon(
+            nativeFolder,
+            (folder, proxyTile) => this._openNativeFolderFromProxy(folder, proxyTile)
+        );
+        tile.connect('notify::hover', () => {
+            if (tile.hover && tile._fagSectionGrid && tile.get_parent() === tile._fagSectionGrid)
+                tile._fagSectionGrid.set_child_above_sibling(tile, null);
+        });
+
+        let sigTarget = null;
+        let sigId = 0;
+        if (nativeFolder._folder && typeof nativeFolder._folder.connect === 'function' &&
+            folderId !== PINNED_FOLDER_ID) {
+            sigTarget = nativeFolder._folder;
+            sigId = sigTarget.connect('changed', () => {
+                if (tile.icon?.label)
+                    tile.icon.label.text = nativeFolder.name || '';
+                if (tile.icon?.iconSize > 0)
+                    tile.icon.update();
+            });
+        }
+
+        this._customFolderProxies.set(folderId, { tile, nativeFolder, sigTarget, sigId });
+        return tile;
+    }
+
+    _getCustomSectionItems(sectionId, cols, excludeIds = null) {
+        if (sectionId === 'pinned') {
+            if (!this._settings.get_boolean('custom-tab-show-pinned'))
+                return [];
+            const maxItems = Math.max(1, this._settings.get_int('custom-tab-pinned-rows')) * cols;
+            const out = [];
+            for (const app of this._appFavorites.getFavorites()) {
+                if (!app)
+                    continue;
+                if (excludeIds?.has(app.get_id()))
+                    continue;
+                out.push({ kind: 'app', app });
+                if (out.length >= maxItems)
+                    break;
+            }
+            return out;
+        }
+
+        if (sectionId === 'recent') {
+            if (!this._settings.get_boolean('custom-tab-show-recent'))
+                return [];
+            const maxItems = Math.max(1, this._settings.get_int('custom-tab-recent-rows')) * cols;
+            const out = [];
+            for (const id of this._usageTracker.getMostRecentIds()) {
+                if (excludeIds?.has(id))
+                    continue;
+                const entry = this._appEntryById.get(id);
+                if (!entry)
+                    continue;
+                out.push({ kind: 'app', app: entry.app });
+                if (out.length >= maxItems)
+                    break;
+            }
+            return out;
+        }
+
+        if (sectionId === 'frequent') {
+            if (!this._settings.get_boolean('custom-tab-show-frequent'))
+                return [];
+            const maxItems = Math.max(1, this._settings.get_int('custom-tab-frequent-rows')) * cols;
+            const out = [];
+            for (const id of this._usageTracker.getFrequentIds()) {
+                if (excludeIds?.has(id))
+                    continue;
+                const entry = this._appEntryById.get(id);
+                if (!entry)
+                    continue;
+                out.push({ kind: 'app', app: entry.app });
+                if (out.length >= maxItems)
+                    break;
+            }
+            return out;
+        }
+
+        // 'all' section
+        if (!this._settings.get_boolean('custom-tab-show-all'))
+            return [];
+
+        const mode = this._settings.get_string('custom-tab-all-mode') || 'native';
+        if (mode === 'az') {
+            return this._appEntriesAZ.map(entry => ({ kind: 'app', app: entry.app }));
+        }
+
+        // 'native' mode: exact live All Apps order reusing real GNOME folders via lightweight proxies
+        const out = [];
+        const showPinnedSection = this._settings.get_boolean('custom-tab-show-pinned');
+        if (!showPinnedSection &&
+            this._settings.get_boolean('group-pinned-in-folder') &&
+            this._pinnedFolderTile &&
+            this._appFavorites.getFavorites().some(a => a)) {
+            out.push({
+                kind: 'folder-proxy',
+                folderId: PINNED_FOLDER_ID,
+                nativeFolder: this._pinnedFolderTile,
+            });
+        }
+
+        const ordered = this._nativeAppDisplay?._orderedItems || [];
+        for (const item of ordered) {
+            if (!item || !item.visible)
+                continue;
+            if (typeof item.getAppIds === 'function' && item._folder) {
+                out.push({
+                    kind: 'folder-proxy',
+                    folderId: item.id,
+                    nativeFolder: item,
+                });
+            } else if (item.app) {
+                out.push({ kind: 'app', app: item.app });
+            }
+        }
+        return out;
+    }
+
+    _buildAllAppsModeSwitch() {
+        const curMode = this._settings.get_string('custom-tab-all-mode') || 'native';
+        const box = new St.BoxLayout({
+            style_class: 'fag-mode-switch',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        const modes = [
+            { id: 'native', label: 'Native' },
+            { id: 'az', label: 'A–Z' },
+        ];
+        for (const m of modes) {
+            const btn = new St.Button({
+                label: m.label,
+                style_class: curMode === m.id
+                    ? 'fag-mode-btn fag-mode-btn-active'
+                    : 'fag-mode-btn',
+                can_focus: true,
+                reactive: true,
+                track_hover: true,
+            });
+            btn.connect('clicked', () => {
+                if (this._settings.get_string('custom-tab-all-mode') !== m.id)
+                    this._settings.set_string('custom-tab-all-mode', m.id);
+            });
+            box.add_child(btn);
+        }
+        return box;
+    }
+
+    _resolveCustomQuickSectionItems(sectionOrder, cols) {
+        const enabledQuick = sectionOrder.filter(id =>
+            (id === 'pinned' && this._settings.get_boolean('custom-tab-show-pinned')) ||
+            (id === 'recent' && this._settings.get_boolean('custom-tab-show-recent')) ||
+            (id === 'frequent' && this._settings.get_boolean('custom-tab-show-frequent'))
+        );
+        const result = new Map();
+
+        if (!this._settings.get_boolean('custom-tab-deduplicate') || enabledQuick.length < 2) {
+            for (const id of enabledQuick)
+                result.set(id, this._getCustomSectionItems(id, cols, null));
+            return result;
+        }
+
+        // Only filter by custom-tab-dedup-sections when all 3 quick sections are enabled;
+        // when only 2 are enabled, both automatically participate.
+        let participating = enabledQuick;
+        if (enabledQuick.length === 3) {
+            const selected = new Set(this._settings.get_strv('custom-tab-dedup-sections'));
+            const filtered = enabledQuick.filter(id => selected.has(id));
+            if (filtered.length >= 2)
+                participating = filtered;
+        }
+
+        const priority = this._settings.get_string('custom-tab-dedup-priority') || 'order';
+        const chain = (priority !== 'order' && participating.includes(priority))
+            ? [priority, ...participating.filter(id => id !== priority)]
+            : participating;
+
+        const seen = new Set();
+        for (const id of chain) {
+            const items = this._getCustomSectionItems(id, cols, seen);
+            result.set(id, items);
+            for (const entry of items)
+                seen.add(entry.app.get_id());
+        }
+        // Any enabled quick section excluded from deduplication stays untouched
+        for (const id of enabledQuick) {
+            if (!result.has(id))
+                result.set(id, this._getCustomSectionItems(id, cols, null));
+        }
+        return result;
+    }
+
+    _renderCustomTab({ preserveScroll = false } = {}) {
+        const prevScroll = preserveScroll ? (this._customScrollView?.vadjustment?.value || 0) : 0;
+        this._ensureSearchIndex();
+        this._clearCustomTabContainers();
+
+        const m = this._computeCustomTabMetrics();
+        const showHeaders = this._settings.get_boolean('custom-tab-show-headers');
+        const showModeSwitch = this._settings.get_boolean('custom-tab-show-mode-switch');
+        const pad = this._settings.get_int('box-padding');
+        const sectionOrder = this._getCustomSectionOrder();
+        const quickItemsBySection = this._resolveCustomQuickSectionItems(sectionOrder, m.columns);
+
+        // Match top/bottom fade clearance identically to FlatAppGridLayout & GNOME Search
+        const customBoxStyle =
+            `padding: 24px 0px ${Math.max(36, pad + 24)}px 0px; spacing: ${m.sectionSpacing}px;`;
+        if (customBoxStyle !== this._lastCustomBoxStyle) {
+            this._lastCustomBoxStyle = customBoxStyle;
+            this._customSectionsBox.set_style(customBoxStyle);
+        }
+
+        let renderedCount = 0;
+
+        for (const sectionId of sectionOrder) {
+            const items = sectionId === 'all'
+                ? this._getCustomSectionItems('all', m.columns)
+                : (quickItemsBySection.get(sectionId) || []);
+            const showSwitchHere = sectionId === 'all' &&
+                this._settings.get_boolean('custom-tab-show-all') &&
+                showModeSwitch;
+            if (items.length === 0 && !showSwitchHere)
+                continue;
+
+            const sectionBox = new St.BoxLayout({
+                orientation: Clutter.Orientation.VERTICAL,
+                style_class: 'fag-custom-section',
+                x_expand: true,
+                y_expand: false,
+            });
+
+            if (showHeaders || showSwitchHere) {
+                const headerRow = new St.BoxLayout({
+                    style_class: 'fag-section-header',
+                    x_expand: false,
+                    y_align: Clutter.ActorAlign.CENTER,
+                    x_align: Clutter.ActorAlign.CENTER,
+                });
+                const gridW = m.columns * m.cellSize + Math.max(0, m.columns - 1) * m.colSpacing;
+                const boxMetrics = this._computeBoxMetrics();
+                const contentW = Math.max(240, (boxMetrics?.boxW || 900) - pad * 2);
+                headerRow.set_style(`width: ${Math.min(gridW, Math.max(240, contentW - 24))}px;`);
+
+                const titleLabel = new St.Label({
+                    text: showHeaders ? CUSTOM_SECTION_LABELS[sectionId] : '',
+                    style_class: 'fag-section-title',
+                    x_expand: true,
+                    y_align: Clutter.ActorAlign.CENTER,
+                });
+                headerRow.add_child(titleLabel);
+
+                if (showSwitchHere)
+                    headerRow.add_child(this._buildAllAppsModeSwitch());
+
+                sectionBox.add_child(headerRow);
+            }
+
+            if (items.length > 0) {
+                const gridLayout = new FlatAppGridLayout();
+                gridLayout.configure({
+                    columns: m.columns,
+                    cellSize: m.cellSize,
+                    colSpacing: m.colSpacing,
+                    rowSpacing: m.rowSpacing,
+                    topPadding: 6,
+                    bottomPadding: 8,
+                });
+                const sectionGrid = new St.Widget({
+                    layout_manager: gridLayout,
+                    x_expand: true,
+                    y_expand: false,
+                    x_align: Clutter.ActorAlign.FILL,
+                    y_align: Clutter.ActorAlign.START,
+                });
+                this._customSectionGrids.push(sectionGrid);
+                sectionBox.add_child(sectionGrid);
+                this._customSectionsBox.add_child(sectionBox);
+
+                let currentRow = [];
+                for (let i = 0; i < items.length; i++) {
+                    const entry = items[i];
+                    let tile = null;
+                    if (entry.kind === 'app')
+                        tile = this._getOrCreateCustomAppTile(sectionId, entry.app);
+                    else if (entry.kind === 'folder-proxy')
+                        tile = this._getOrCreateCustomFolderProxy(entry.folderId, entry.nativeFolder);
+
+                    if (!tile)
+                        continue;
+
+                    tile._fagIndex = i;
+                    tile._fagSectionBox = sectionBox;
+                    tile._fagSectionGrid = sectionGrid;
+                    sectionGrid.add_child(tile);
+
+                    if (tile.icon && tile.icon.iconSize !== m.iconSize &&
+                        typeof tile.icon.setIconSize === 'function')
+                        tile.icon.setIconSize(m.iconSize);
+                    this._applyTileAppearance(tile, m.showLabels, m.showRunningDot);
+
+                    this._customFlatTiles.push(tile);
+                    currentRow.push(tile);
+                    if (currentRow.length >= m.columns) {
+                        this._customRows.push(currentRow);
+                        currentRow = [];
+                    }
+                }
+                if (currentRow.length > 0)
+                    this._customRows.push(currentRow);
+            } else {
+                this._customSectionsBox.add_child(sectionBox);
+            }
+
+            renderedCount += 1;
+        }
+
+        if (renderedCount === 0) {
+            this._emptyLabel.text = `Enable at least one section in ${this._getCustomTabLabel()} settings`;
+            this._customSectionsBox.add_child(this._emptyLabel);
+        }
+
+        const adj = this._customScrollView.vadjustment;
+        if (adj) {
+            if (preserveScroll && prevScroll > 0) {
+                GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                    if (this._customScrollView?.vadjustment) {
+                        const a = this._customScrollView.vadjustment;
+                        const maxVal = Math.max(0, a.upper - a.page_size);
+                        a.value = Math.min(prevScroll, maxVal);
+                    }
+                    this._updateCustomFade();
+                    return GLib.SOURCE_REMOVE;
+                });
+            } else {
+                adj.value = 0;
+            }
+        }
+        this._updateCustomFade();
+    }
+
+    _selectCustomTile(index) {
+        this._clearCustomSelection();
+        if (index < 0 || index >= this._customFlatTiles.length)
+            return;
+        this._customSelectedIndex = index;
+        const tile = this._customFlatTiles[index];
+        tile.add_style_pseudo_class('selected');
+
+        // Auto-scroll Home tab so selected tile stays clear of top/bottom smooth fade bands
+        const adj = this._customScrollView?.vadjustment;
+        const scrollH = this._customScrollView?.height || 0;
+        if (adj && scrollH > 0) {
+            const [, scrollY] = this._customScrollView.get_transformed_position();
+            const [, tileY] = tile.get_transformed_position();
+            const [, tileH] = tile.get_transformed_size();
+            const relTop = tileY - scrollY;
+            const relBot = relTop + tileH;
+            const margin = 52;
+            if (relTop < margin)
+                adj.value = Math.max(0, adj.value - (margin - relTop));
+            else if (relBot > scrollH - margin)
+                adj.value = Math.min(Math.max(0, adj.upper - adj.page_size), adj.value + (relBot - (scrollH - margin)));
+        }
+    }
+
+    _handleCustomNavigationKey(symbol) {
+        const total = this._customFlatTiles.length;
+        if (total === 0)
+            return false;
+
+        if (symbol === Clutter.KEY_Return || symbol === Clutter.KEY_KP_Enter) {
+            if (this._customSelectedIndex >= 0 && this._customSelectedIndex < total) {
+                const tile = this._customFlatTiles[this._customSelectedIndex];
+                this._clearCustomSelection();
+                if (typeof tile.open === 'function')
+                    tile.open();
+                else if (tile.app)
+                    this._launchApp(tile.app, false);
+                else if (typeof tile.activate === 'function')
+                    tile.activate(1);
+                return true;
+            }
+            return false;
+        }
+
+        const isArrow =
+            symbol === Clutter.KEY_Down ||
+            symbol === Clutter.KEY_Right ||
+            symbol === Clutter.KEY_Up ||
+            symbol === Clutter.KEY_Left;
+        if (!isArrow)
+            return false;
+
+        if (this._customSelectedIndex === -1) {
+            this._selectCustomTile((symbol === Clutter.KEY_Down || symbol === Clutter.KEY_Right) ? 0 : total - 1);
+            return true;
+        }
+
+        if (symbol === Clutter.KEY_Right) {
+            this._selectCustomTile((this._customSelectedIndex + 1) % total);
+            return true;
+        }
+        if (symbol === Clutter.KEY_Left) {
+            this._selectCustomTile((this._customSelectedIndex - 1 + total) % total);
+            return true;
+        }
+
+        // Row-aware Up/Down navigation across sections
+        const curTile = this._customFlatTiles[this._customSelectedIndex];
+        let rowIdx = -1;
+        let colIdx = 0;
+        for (let r = 0; r < this._customRows.length; r++) {
+            const c = this._customRows[r].indexOf(curTile);
+            if (c !== -1) {
+                rowIdx = r;
+                colIdx = c;
+                break;
+            }
+        }
+        if (rowIdx === -1)
+            return false;
+
+        const targetRowIdx = symbol === Clutter.KEY_Down
+            ? Math.min(this._customRows.length - 1, rowIdx + 1)
+            : Math.max(0, rowIdx - 1);
+        const targetRow = this._customRows[targetRowIdx];
+        const targetTile = targetRow[Math.min(colIdx, targetRow.length - 1)];
+        const flatIdx = this._customFlatTiles.indexOf(targetTile);
+        if (flatIdx !== -1)
+            this._selectCustomTile(flatIdx);
+        return true;
     }
 
     _clearGridSelection() {
@@ -1871,6 +3124,33 @@ export class FloatingAppGridOverlay {
         return false;
     }
 
+    _computeGridMetricsFor(iconSize, spacing, requestedCols) {
+        const boxMetrics = this._computeBoxMetrics();
+        const padding = this._settings.get_int('box-padding');
+        const boxW = boxMetrics?.boxW || 900;
+        const contentW = Math.max(240, boxW - padding * 2);
+        const usableW = Math.max(240, contentW - 40);
+        const minTileW = Math.max(88, iconSize + 36);
+        const maxSafeCols = Math.max(2, Math.min(10, Math.floor((usableW + spacing) / (minTileW + spacing))));
+        const columns = Math.max(1, Math.min(requestedCols, maxSafeCols));
+
+        const maxAllowedW = Math.max(240, contentW - 36);
+        const maxCellForCols = Math.floor((maxAllowedW - (columns - 1) * spacing) / columns);
+        // Match native IconGridLayout._getChildrenMaxSize():
+        // iconSize + 6px spacing + ~18px label + 24px .overview-tile padding = iconSize + 48px
+        const desiredCell = Math.max(96, iconSize + 48);
+        const cellSize = Math.max(iconSize + 32, Math.min(desiredCell, maxCellForCols));
+
+        return {
+            columns,
+            cellSize,
+            colSpacing: spacing,
+            rowSpacing: spacing,
+            topPadding: 24,
+            bottomPadding: Math.max(36, padding + 24),
+        };
+    }
+
     _computeFlatGridMetrics() {
         const padding = this._settings.get_int('box-padding');
         const measured = this._measuredNativeMetrics;
@@ -1887,49 +3167,21 @@ export class FloatingAppGridOverlay {
 
         const boxMetrics = this._computeBoxMetrics();
         const columns = Math.max(1, boxMetrics?.effectiveCols || this._effectiveCols);
-        const iconSize = this._getNativeIconSize();
-        const spacing = this._settings.get_int('tile-spacing');
-
-        // Always use canonical boxMetrics.boxW (NEVER transient _contentBin.width)
-        // so Search & Filter tabs ALWAYS match All Apps column count!
-        const boxW = boxMetrics?.boxW || 900;
-        const contentW = Math.max(240, boxW - padding * 2);
-
-        const maxAllowedW = Math.max(240, contentW - 36);
-        const maxCellForCols = Math.floor((maxAllowedW - (columns - 1) * spacing) / columns);
-        const desiredCell = Math.max(96, iconSize + 52);
-        const cellSize = Math.max(iconSize + 32, Math.min(desiredCell, maxCellForCols));
-
-        // topPadding (24px) matches native page-padding-top AND stays > 16px ramp + 6px dead-zero buffer
-        return {
-            columns,
-            cellSize,
-            colSpacing: spacing,
-            rowSpacing: spacing,
-            topPadding: 24,
-            bottomPadding: Math.max(36, padding + 24),
-        };
+        return this._computeGridMetricsFor(
+            this._getNativeIconSize(),
+            this._settings.get_int('tile-spacing'),
+            columns
+        );
     }
 
     _updateSearchFade() {
-        if (!this._searchFadeEffect || !this._searchScrollView)
-            return;
-        const adj = this._searchScrollView.vadjustment;
-        const h = this._searchScrollView.height;
-        if (!adj || h <= 0)
-            return;
-        const val = adj.value;
-        const maxScroll = Math.max(0, adj.upper - adj.page_size);
-        const fTop = Math.min(1.0, Math.max(0.0, val / 16.0));
-        const fBot = maxScroll > 1.0 ? Math.min(1.0, Math.max(0.0, (maxScroll - val) / 16.0)) : 0.0;
-        this._searchFadeEffect.update(fTop, fBot, h);
+        this._searchScrollView?._fagUpdateFade?.();
     }
 
     _syncSearchGridStyle() {
         const m = this._computeFlatGridMetrics();
         this._searchCols = m.columns;
         this._searchGridLayout.configure(m);
-        this._searchScrollView.set_style('padding: 0px; margin: 0px;');
         return m;
     }
 
@@ -1951,6 +3203,8 @@ export class FloatingAppGridOverlay {
             return;
         tile.remove_style_pseudo_class('selected');
         tile._expand = false;
+        tile._fagSectionGrid = null;
+        tile._fagSectionBox = null;
         if (tile.icon) {
             tile.icon.clip_to_allocation = false;
             const ct = tile.icon.label?.clutter_text;
@@ -2061,8 +3315,12 @@ export class FloatingAppGridOverlay {
         });
         tile.add_style_class_name('fag-search-tile');
         tile.connect('notify::hover', () => {
-            if (tile.hover && tile.get_parent() === this._searchGridWidget)
+            if (!tile.hover)
+                return;
+            if (tile.get_parent() === this._searchGridWidget)
                 this._searchGridWidget.set_child_above_sibling(tile, null);
+            else if (tile._fagSectionGrid && tile.get_parent() === tile._fagSectionGrid)
+                tile._fagSectionGrid.set_child_above_sibling(tile, null);
         });
         this._searchTileCache.set(entry.id, tile);
         return tile;
@@ -2088,6 +3346,10 @@ export class FloatingAppGridOverlay {
                 this._clearGridSelection();
                 return Clutter.EVENT_STOP;
             }
+            if (this._customSelectedIndex !== -1) {
+                this._clearCustomSelection();
+                return Clutter.EVENT_STOP;
+            }
             if (global.stage.get_key_focus() === this._searchEntry.clutter_text) {
                 this._container.grab_key_focus();
                 return Clutter.EVENT_STOP;
@@ -2096,16 +3358,44 @@ export class FloatingAppGridOverlay {
             return Clutter.EVENT_STOP;
         }
 
-        if (this._handleTabSwitchKey(symbol, event.get_state()))
+        if (this._isUsingGnomeSearch()) {
+            if (symbol === Clutter.KEY_Tab && this._gnomeSearchResults) {
+                this._gnomeSearchResults.navigateFocus(St.DirectionType.TAB_FORWARD);
+                return Clutter.EVENT_STOP;
+            }
+            if (symbol === Clutter.KEY_ISO_Left_Tab && this._gnomeSearchResults) {
+                this._gnomeSearchResults.navigateFocus(St.DirectionType.TAB_BACKWARD);
+                return Clutter.EVENT_STOP;
+            }
+            if (symbol === Clutter.KEY_Return || symbol === Clutter.KEY_KP_Enter) {
+                if (this._gnomeSearchResults && this._settings.get_boolean('launch-first-on-enter')) {
+                    const defId = this._gnomeSearchResults._defaultResult?.metaInfo?.id;
+                    if (defId && this._appEntryById.has(defId) && this._usageTracker)
+                        this._usageTracker.recordLaunch(defId);
+                    this._gnomeSearchResults.activateDefault();
+                    return Clutter.EVENT_STOP;
+                }
+            }
+            // Let focused SearchResultsView buttons handle Up/Down/Left/Right/Enter natively
+            const focus = global.stage.get_key_focus();
+            if (focus && this._gnomeSearchWrapper?.contains(focus))
+                return Clutter.EVENT_PROPAGATE;
+        } else if (this._handleTabSwitchKey(symbol, event.get_state())) {
             return Clutter.EVENT_STOP;
+        }
 
-        const usingListGrid = this._searchQuery.length > 0 || this._activeFilter !== 'all';
-        if (usingListGrid && this._currentApps.length > 0) {
-            if (this._handleSearchNavigationKey(symbol))
+        if (this._searchQuery.length === 0 && this._activeFilter === 'custom') {
+            if (this._handleCustomNavigationKey(symbol))
                 return Clutter.EVENT_STOP;
-        } else if (!usingListGrid) {
-            if (this._handleGridNavigationKey(symbol))
-                return Clutter.EVENT_STOP;
+        } else {
+            const usingListGrid = this._searchQuery.length > 0 || this._activeFilter !== 'all';
+            if (usingListGrid && this._currentApps.length > 0) {
+                if (this._handleSearchNavigationKey(symbol))
+                    return Clutter.EVENT_STOP;
+            } else if (!usingListGrid) {
+                if (this._handleGridNavigationKey(symbol))
+                    return Clutter.EVENT_STOP;
+            }
         }
 
         if (this._settings.get_boolean('show-search-bar')) {
@@ -2193,11 +3483,22 @@ export class FloatingAppGridOverlay {
             this._appFavorites.disconnect(this._favoritesChangedId);
             this._favoritesChangedId = 0;
         }
+        if (this._customFoldersChangedId && this._folderSettings) {
+            this._folderSettings.disconnect(this._customFoldersChangedId);
+            this._customFoldersChangedId = 0;
+        }
+        this._folderSettings = null;
+        if (this._customLayoutChangedId) {
+            global.settings.disconnect(this._customLayoutChangedId);
+            this._customLayoutChangedId = 0;
+        }
         this._detachPinnedFolderTile();
         if (this._pinnedFolderTile) {
             this._pinnedFolderTile.destroy();
             this._pinnedFolderTile = null;
         }
+        this._clearCustomTabContainers();
+        this._clearCustomFolderProxies();
         if (this._interfaceChangedId && this._interfaceSettings) {
             this._interfaceSettings.disconnect(this._interfaceChangedId);
             this._interfaceChangedId = 0;
@@ -2225,6 +3526,19 @@ export class FloatingAppGridOverlay {
             this._emptyLabel.destroy();
             this._emptyLabel = null;
         }
+        if (this._gnomeSearchWrapper) {
+            try {
+                global.focus_manager.remove_group(this._gnomeSearchWrapper);
+            } catch (_e) {
+                // ignore if already removed
+            }
+        }
+        if (this._gnomeSearchResults) {
+            this._gnomeSearchResults._scrollView = null;
+            this._gnomeSearchResults.destroy();
+            this._gnomeSearchResults = null;
+        }
+        this._gnomeSearchWrapper = null;
         if (this._nativeAppDisplay) {
             this._nativeAppDisplay.destroy();
             this._nativeAppDisplay = null;

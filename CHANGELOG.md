@@ -2,6 +2,19 @@
 
 All notable changes to **Floating App Grid** will be documented in this file.
 
+## [1.2.0] - 2026-12-27
+
+### Added
+- **Long-Press Super Key:** Optional Super hold action (**Floating App Grid**, **Native App Grid**, or **Overview**) with configurable hold duration (`250–1000 ms`) and **While Holding** vs **On Release** trigger modes, working reliably across Wayland/X11 windows, desktop, Overview, and open menus without misfiring on `Super+<key>` shortcuts.
+- **Full GNOME Search Mode:** Switch between **Apps Only** and **GNOME Search** (Files, Settings, Calculator, Characters, and all system search providers) inside the same unified scroll container, smooth-fade shader, `FlatAppGridLayout`, and theme rules.
+- **Customizable Home Tab:** Renameable unified vertical view combining configurable rows of `Pinned`, `Most Recent`, `Frequent`, and `All Apps` (Native folders or A–Z, with optional in-menu toggle), drag-to-reorder sections, independent sizing/spacing overrides, and smart visible-app deduplication (`Apply To` + `Keep First In` priority).
+- **Per-Tab Enable/Disable:** Show or hide individual Filter Bar tabs from the Filter Bar manager dialog.
+
+### Changed
+- **Redesigned Libadwaita Preferences UI:** Clean 3-page layout (`540×620`) with Cairo-drawn visual monitor position presets, editable numeric slider rows, stock `.linked` segmented controls, nested Filter Bar / Home Tab dialogs, and zero custom GTK CSS.
+- **Unified Styling & Scroll Architecture:** Consolidated all scrollable views (Filter Tabs, Home, Apps Only, GNOME Search) onto a single `St.ScrollView` + `SmoothScrollFadeEffect` shader and shared CSS rule blocks across Dark+BMS, Dark+No-BMS, Light+BMS, and Light+No-BMS.
+- **Performance & Memory Polish:** Lightweight `NativeFolderProxyIcon` (extending `AppDisplay.AppViewItem`) reusing real native `FolderView` + `AppFolderDialog`, lazy GNOME Search instantiation with 60s idle display reclamation, memoized container styles to avoid per-keystroke CSS re-parses, clean `focus_manager` group teardown, and 75 ms long-press modifier polling.
+
 ## [1.1.0] - 2026-12-21
 
 ### Added

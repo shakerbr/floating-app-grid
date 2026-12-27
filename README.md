@@ -39,9 +39,11 @@ Opens right on your desktop without triggering Workspace Overview—and inside O
   Adapts automatically to **Light** and **Dark** modes, with or without **Blur my Shell** (`popup-menu-content` + `bms-popup-blur-target`). Includes a live **Corner Radius** slider (`0–48px`) synced directly to Blur my Shell's blur mask with zero corner artifacts.
 - **Virtual “Pinned” Folder (Non-Destructive)**  
   Optionally groups dock-pinned apps into a real native `AppFolderDialog` folder at the start of the floating grid. Updates live when pinning/unpinning without modifying GNOME's native folders or layout.
-- **Instant Search & Customizable Filter Bar**  
-  - Compact centered search bar with type-to-search (no click needed), full 4-way arrow navigation, `Tab` / `Shift+Tab` tab cycling, and `Enter` to launch or immediately focus/switch to already-open windows.
-  - Optional **Filter Bar** (`All Apps`, `A–Z`, `Most Recent`, `Frequent`, `Pinned`) with drag-and-drop tab reordering, custom default tab (via Preferences or right-clicking any tab), optional session tab memory, and a custom cubic GLSL smoothstep scroll-fade shader.
+- **Instant Search (Apps Only or Full GNOME Search) & Customizable Filter Bar**  
+  - Compact centered search bar with type-to-search (no click needed), switchable between **Apps Only** and **Full GNOME Search** (Files, Settings, Calculator, Characters, and all installed GNOME search providers rendered inside the same unified scroll & theme surface).
+  - Full 4-way arrow navigation, `Tab` / `Shift+Tab` tab cycling, and `Enter` to launch or immediately focus/switch to already-open windows.
+  - Optional **Filter Bar** (`All Apps`, `A–Z`, **Home**, `Most Recent`, `Frequent`, `Pinned`) with per-tab enable/disable, drag-and-drop tab reordering, custom default tab (via Preferences or right-clicking any tab), optional session tab memory, and a single shared cubic GLSL smoothstep scroll-fade shader.
+  - **Customizable Home Tab:** Renameable unified vertical view combining configurable rows of `Pinned`, `Most Recent`, `Frequent`, and `All Apps` (Native folders or A–Z, with optional in-menu toggle), drag-to-reorder sections, independent sizing/spacing overrides, and smart visible-app deduplication (`Apply To` + `Keep First In`).
   - **Persistent Usage Tracking:** Records real launches, focus switches, and active time in `~/.local/state/floating-app-grid/app-usage.json` using 14-day half-life frecency and automatic uninstalled-app pruning.
 - **Granular Trigger Control**  
   Every trigger can be toggled independently (disabling any trigger cleanly restores GNOME's native behavior):
@@ -51,7 +53,7 @@ Opens right on your desktop without triggering Workspace Overview—and inside O
 | **Dock “Show Apps” Button** | Opens floating box right over Desktop or Overview |
 | **System Keyboard Shortcut** | Automatically tracks GNOME's *Show all apps* shortcut |
 | **Three-Finger Swipe in Overview** | Swipe up to open; swipe down closes *only* when opened by swipe |
-| **Super Key** | **Regular** (1 tap Overview, 2 taps App Grid) or **Reverse** (1 tap App Grid, keeping Hot Corner/Activities intact), plus configurable action while open (**Do Nothing**, **Close**, or **Open Overview**) |
+| **Super Key** | **Regular** (1 tap Overview, 2 taps App Grid) or **Reverse** (1 tap App Grid, keeping Hot Corner/Activities intact), configurable action while open (**Do Nothing**, **Close**, or **Open Overview**), plus optional **Long-Press Super** (**Floating**, **Native**, or **Overview**, triggered **While Holding** or **On Release**) |
 
 - **Engineered for Speed & Low Overhead**  
   Zero-churn open path, frame-coalesced key-routed Preferences updates, GPU scroll shader auto-disabled when not scrolling, non-blocking async usage persistence, and automatic 60-second idle cache reclamation.
@@ -98,10 +100,10 @@ make uninstall
 
 ## Preferences Overview
 
-- **Layout:** Box width/height, inner padding, corner radius, screen alignment & X/Y offsets, icon size, tile spacing, dynamic max columns, virtual Pinned folder, Filter Bar (+ remember last tab), app labels, and running-app dot.
-- **Search:** Toggle search box, top/bottom position, auto-focus on open, description/keyword matching, launch on Enter, and custom placeholder text.
-- **Behavior:** Independent trigger toggles, Super Key mode & while-open action, close on click outside / app launch, and open/close animation style & duration.
-- Every slider includes per-control undo, per-section reset, and a **Reset All Settings** button.
+- **Layout:** Visual monitor position presets, box width/height, inner padding, corner radius, screen alignment & X/Y offsets, icon size, tile spacing, dynamic max columns, virtual Pinned folder, Filter Bar manager (enable/disable, drag-reorder, default star, and Home Tab settings dialog with smart deduplication), app labels, and running-app dot.
+- **Search:** Toggle search box, **Apps Only** vs **GNOME Search** mode, top/bottom position, auto-focus on open, description/keyword matching, launch on Enter, and custom placeholder text.
+- **Behavior:** Independent trigger toggles, Super Key mode & while-open action, **Long-Press Super** (action, While Holding / On Release trigger, hold duration), close on click outside / app launch, and open/close animation style & duration.
+- Clean native Libadwaita UI with editable slider values, per-section reset buttons, and a **Reset All Settings** danger zone.
 
 ---
 

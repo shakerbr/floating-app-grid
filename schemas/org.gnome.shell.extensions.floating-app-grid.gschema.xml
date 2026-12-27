@@ -109,12 +109,18 @@
     </key>
 
     <key name="filter-tab-order" type="as">
-      <default>['all', 'az', 'recent', 'frequent', 'pinned']</default>
+      <default>['all', 'az', 'custom', 'recent', 'frequent', 'pinned']</default>
       <summary>Order of Filter Bar Tabs</summary>
+    </key>
+
+    <key name="enabled-filter-tabs" type="as">
+      <default>['all', 'az', 'custom', 'recent', 'frequent', 'pinned']</default>
+      <summary>Enabled Filter Bar Tabs</summary>
     </key>
 
     <key name="default-filter-tab" type="s">
       <choices>
+        <choice value="custom"/>
         <choice value="all"/>
         <choice value="az"/>
         <choice value="recent"/>
@@ -123,6 +129,134 @@
       </choices>
       <default>'all'</default>
       <summary>Default Filter Tab on Open</summary>
+    </key>
+
+    <!-- Customizable Home Tab (Unified Vertical View) -->
+    <key name="custom-tab-name" type="s">
+      <default>'Home'</default>
+      <summary>Custom Name for the Home Tab</summary>
+    </key>
+
+    <key name="custom-tab-section-order" type="as">
+      <default>['pinned', 'recent', 'frequent', 'all']</default>
+      <summary>Section Order in Home Tab</summary>
+    </key>
+
+    <key name="custom-tab-show-pinned" type="b">
+      <default>true</default>
+      <summary>Show Pinned Section in Home Tab</summary>
+    </key>
+
+    <key name="custom-tab-show-recent" type="b">
+      <default>true</default>
+      <summary>Show Most Recent Section in Home Tab</summary>
+    </key>
+
+    <key name="custom-tab-show-frequent" type="b">
+      <default>true</default>
+      <summary>Show Frequent Section in Home Tab</summary>
+    </key>
+
+    <key name="custom-tab-show-all" type="b">
+      <default>true</default>
+      <summary>Show All Apps Section in Home Tab</summary>
+    </key>
+
+    <key name="custom-tab-pinned-rows" type="i">
+      <default>1</default>
+      <range min="1" max="4"/>
+      <summary>Rows for Pinned Section</summary>
+    </key>
+
+    <key name="custom-tab-recent-rows" type="i">
+      <default>1</default>
+      <range min="1" max="4"/>
+      <summary>Rows for Most Recent Section</summary>
+    </key>
+
+    <key name="custom-tab-frequent-rows" type="i">
+      <default>1</default>
+      <range min="1" max="4"/>
+      <summary>Rows for Frequent Section</summary>
+    </key>
+
+    <key name="custom-tab-all-mode" type="s">
+      <choices>
+        <choice value="native"/>
+        <choice value="az"/>
+      </choices>
+      <default>'native'</default>
+      <summary>All Apps Mode in Home Tab (Native Order with Folders or A-Z)</summary>
+    </key>
+
+    <key name="custom-tab-show-mode-switch" type="b">
+      <default>true</default>
+      <summary>Show Native/A-Z Switch Inside Home Tab</summary>
+    </key>
+
+    <key name="custom-tab-show-headers" type="b">
+      <default>true</default>
+      <summary>Show Section Headers in Home Tab</summary>
+    </key>
+
+    <key name="custom-tab-deduplicate" type="b">
+      <default>true</default>
+      <summary>Avoid Showing Duplicate Apps Across Home Tab Quick Sections</summary>
+    </key>
+
+    <key name="custom-tab-dedup-sections" type="as">
+      <default>['pinned', 'recent', 'frequent']</default>
+      <summary>Quick Sections Included in Home Tab Deduplication</summary>
+    </key>
+
+    <key name="custom-tab-dedup-priority" type="s">
+      <choices>
+        <choice value="order"/>
+        <choice value="pinned"/>
+        <choice value="recent"/>
+        <choice value="frequent"/>
+      </choices>
+      <default>'order'</default>
+      <summary>Priority Section for Keeping Duplicate Apps in Home Tab</summary>
+    </key>
+
+    <key name="custom-tab-override-style" type="b">
+      <default>false</default>
+      <summary>Use Independent Sizing and Spacing for Home Tab</summary>
+    </key>
+
+    <key name="custom-tab-columns" type="i">
+      <default>6</default>
+      <range min="2" max="10"/>
+      <summary>Home Tab Columns</summary>
+    </key>
+
+    <key name="custom-tab-icon-size" type="i">
+      <default>56</default>
+      <range min="32" max="96"/>
+      <summary>Home Tab Icon Size (px)</summary>
+    </key>
+
+    <key name="custom-tab-tile-spacing" type="i">
+      <default>24</default>
+      <range min="4" max="72"/>
+      <summary>Home Tab Tile Spacing (px)</summary>
+    </key>
+
+    <key name="custom-tab-section-spacing" type="i">
+      <default>20</default>
+      <range min="8" max="48"/>
+      <summary>Spacing Between Sections in Home Tab (px)</summary>
+    </key>
+
+    <key name="custom-tab-show-labels" type="b">
+      <default>true</default>
+      <summary>Show App Names in Home Tab</summary>
+    </key>
+
+    <key name="custom-tab-show-running-dot" type="b">
+      <default>true</default>
+      <summary>Show Running App Dot in Home Tab</summary>
     </key>
 
     <key name="sort-order" type="s">
@@ -148,6 +282,15 @@
       </choices>
       <default>'top'</default>
       <summary>Search Bar Position</summary>
+    </key>
+
+    <key name="search-mode" type="s">
+      <choices>
+        <choice value="apps"/>
+        <choice value="gnome"/>
+      </choices>
+      <default>'apps'</default>
+      <summary>Search Mode (Apps Only or Full GNOME Search)</summary>
     </key>
 
     <key name="auto-focus-search" type="b">
@@ -225,6 +368,36 @@
       </choices>
       <default>'open-overview'</default>
       <summary>Super Key Action When App Menu Is Open</summary>
+    </key>
+
+    <key name="super-long-press-enabled" type="b">
+      <default>false</default>
+      <summary>Enable Super Key Long-Press Action</summary>
+    </key>
+
+    <key name="super-long-press-action" type="s">
+      <choices>
+        <choice value="floating-grid"/>
+        <choice value="native-grid"/>
+        <choice value="overview"/>
+      </choices>
+      <default>'floating-grid'</default>
+      <summary>Super Key Long-Press Action</summary>
+    </key>
+
+    <key name="super-long-press-trigger" type="s">
+      <choices>
+        <choice value="hold"/>
+        <choice value="release"/>
+      </choices>
+      <default>'hold'</default>
+      <summary>When to Trigger Super Key Long-Press (While Holding or On Release)</summary>
+    </key>
+
+    <key name="super-long-press-duration" type="i">
+      <default>450</default>
+      <range min="250" max="1000"/>
+      <summary>Super Key Long-Press Duration (ms)</summary>
     </key>
 
     <key name="close-on-click-outside" type="b">

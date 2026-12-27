@@ -20,6 +20,22 @@ export default class FloatingAppGridExtension extends Extension {
         this._bypassIntercept = false;
         this._pendingToggleId = 0;
 
+        // Long-press Super key state (installed only when enabled)
+        this._superPollId = 0;
+        this._accelActivatedId = 0;
+        this._grabOpBeginId = 0;
+        this._focusWindowId = 0;
+        this._workspaceChangedId = 0;
+        this._eventFilterId = 0;
+        this._superHeld = false;
+        this._superCancelled = false;
+        this._superLongPressFired = false;
+        this._superPressTimeUs = 0;
+        this._pendingReleaseLongPressUntilUs = 0;
+        this._superLongPressTimerId = 0;
+        this._suppressNextOverlayKey = false;
+        this._suppressResetTimerId = 0;
+
         this._overlay = new FloatingAppGridOverlay(
             this._settings,
             isOpen => {
@@ -38,9 +54,20 @@ export default class FloatingAppGridExtension extends Extension {
 
         this._patchTriggers();
         this._hookSystemAppShortcut();
+
+        this._longPressSettingId = this._settings.connect('changed::super-long-press-enabled', () => {
+            this._syncSuperLongPressFilter();
+        });
+        this._syncSuperLongPressFilter();
     }
 
     disable() {
+        if (this._longPressSettingId && this._settings) {
+            this._settings.disconnect(this._longPressSettingId);
+            this._longPressSettingId = 0;
+        }
+        this._removeSuperLongPressFilter();
+
         if (this._pendingToggleId) {
             GLib.source_remove(this._pendingToggleId);
             this._pendingToggleId = 0;
@@ -199,6 +226,12 @@ export default class FloatingAppGridExtension extends Extension {
         this._origShiftState = this._controls._shiftState;
         this._controls._shiftState = function (direction) {
             if (direction === Meta.MotionDirection.UP && ext._settings) {
+                if (ext._consumeReleaseLongPress())
+                    return;
+                if (ext._superHeld && !ext._superLongPressFired)
+                    ext._cancelSuperLongPressState();
+                else if (ext._consumeSuppressedOverlayKey())
+                    return;
                 if (ext._overlay?.isOpen && ext._settings.get_boolean('intercept-super-shortcuts')) {
                     ext._handleSuperWhileOpen();
                     return;
@@ -268,6 +301,18 @@ export default class FloatingAppGridExtension extends Extension {
         this._hasOwnOverviewToggle = Object.prototype.hasOwnProperty.call(Main.overview, 'toggle');
         this._origOverviewToggle = Main.overview.toggle;
         Main.overview.toggle = function () {
+            // In 'release' trigger mode, overlay-key itself decides short-tap vs long-press
+            if (ext._consumeReleaseLongPress())
+                return;
+
+            // Mutter swallows Super_L KEY_RELEASE and emits overlay-key instead.
+            // If Super was still armed and hadn't reached long-press duration, this IS the
+            // short-tap release — cancel long-press immediately and let the single-tap run.
+            if (ext._superHeld && !ext._superLongPressFired)
+                ext._cancelSuperLongPressState();
+            else if (ext._consumeSuppressedOverlayKey())
+                return;
+
             const superEnabled = ext._settings?.get_boolean('intercept-super-shortcuts');
             const isOpen = Boolean(ext._overlay?.isOpen);
             const isReverseClosed = !isOpen && superEnabled &&
@@ -293,6 +338,11 @@ export default class FloatingAppGridExtension extends Extension {
             }
 
             if (isOpen) {
+                if (stack.includes('search.js')) {
+                    if (ext._settings?.get_boolean('close-on-launch'))
+                        ext._overlay.close(false);
+                    return;
+                }
                 if (superEnabled) {
                     ext._handleSuperWhileOpen();
                     return;
@@ -371,6 +421,363 @@ export default class FloatingAppGridExtension extends Extension {
                 delete this._controls.gestureEnd;
             this._origGestureEnd = null;
         }
+    }
+
+    _syncSuperLongPressFilter() {
+        if (this._settings?.get_boolean('super-long-press-enabled'))
+            this._installSuperLongPressFilter();
+        else
+            this._removeSuperLongPressFilter();
+    }
+
+    _installSuperLongPressFilter() {
+        // 1. On Wayland, Mutter's own compositor filter forwards Super_L KEY_PRESS to focused
+        //    Wayland clients and stops propagation before extension event filters run, while
+        //    Clutter.Keymap::state-changed only fires for latched/locked modifiers (Caps/NumLock)
+        //    and overlay-key only fires on release. Polling global.get_pointer()[2] every 75ms
+        //    (~2us C struct read, ~0.0025% CPU, only while this feature is enabled) detects Super
+        //    globally from any Wayland/XWayland window, desktop, Overview, or floating menu.
+        if (!this._superPollId) {
+            this._superPollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 75, () => {
+                this._pollSuperModifier();
+                return GLib.SOURCE_CONTINUE;
+            });
+        }
+
+        // 2. Cancel long-press immediately if any GNOME/Mutter/extension Super+<key> combo,
+        //    window drag, focus switch, or workspace switch happens while Super is held.
+        if (!this._accelActivatedId && global.display) {
+            this._accelActivatedId = global.display.connect('accelerator-activated', () => {
+                this._markSuperComboUsed();
+            });
+        }
+        if (!this._grabOpBeginId && global.display) {
+            this._grabOpBeginId = global.display.connect('grab-op-begin', () => {
+                this._markSuperComboUsed();
+            });
+        }
+        if (!this._focusWindowId && global.display) {
+            this._focusWindowId = global.display.connect('notify::focus-window', () => {
+                this._markSuperComboUsed();
+            });
+        }
+        if (!this._workspaceChangedId && global.workspace_manager) {
+            this._workspaceChangedId = global.workspace_manager.connect('active-workspace-changed', () => {
+                this._markSuperComboUsed();
+            });
+        }
+
+        // 3. Cancel long-press if any non-Super key, click, or scroll occurs while stage has focus
+        if (!this._eventFilterId) {
+            const addFilter = typeof Clutter.event_add_filter === 'function'
+                ? Clutter.event_add_filter
+                : Clutter.Event?.add_filter;
+            if (typeof addFilter === 'function') {
+                try {
+                    this._eventFilterId = addFilter(global.stage, (event, _actor) => {
+                        return this._onGlobalEventFilter(event);
+                    });
+                } catch (e) {
+                    logError(e, 'FloatingAppGrid: failed to install Super long-press event filter');
+                    this._eventFilterId = 0;
+                }
+            }
+        }
+    }
+
+    _removeSuperLongPressFilter() {
+        this._cancelSuperLongPressState();
+        this._clearSuppressTimer();
+        this._suppressNextOverlayKey = false;
+
+        if (this._superPollId) {
+            GLib.source_remove(this._superPollId);
+            this._superPollId = 0;
+        }
+
+        if (this._accelActivatedId && global.display) {
+            global.display.disconnect(this._accelActivatedId);
+            this._accelActivatedId = 0;
+        }
+        if (this._grabOpBeginId && global.display) {
+            global.display.disconnect(this._grabOpBeginId);
+            this._grabOpBeginId = 0;
+        }
+        if (this._focusWindowId && global.display) {
+            global.display.disconnect(this._focusWindowId);
+            this._focusWindowId = 0;
+        }
+        if (this._workspaceChangedId && global.workspace_manager) {
+            global.workspace_manager.disconnect(this._workspaceChangedId);
+            this._workspaceChangedId = 0;
+        }
+
+        if (!this._eventFilterId)
+            return;
+
+        const removeFilter = typeof Clutter.event_remove_filter === 'function'
+            ? Clutter.event_remove_filter
+            : Clutter.Event?.remove_filter;
+        if (typeof removeFilter === 'function') {
+            try {
+                removeFilter(this._eventFilterId);
+            } catch (e) {
+                logError(e, 'FloatingAppGrid: failed to remove Super long-press event filter');
+            }
+        }
+        this._eventFilterId = 0;
+    }
+
+    _cancelSuperLongPressTimer() {
+        if (this._superLongPressTimerId) {
+            GLib.source_remove(this._superLongPressTimerId);
+            this._superLongPressTimerId = 0;
+        }
+    }
+
+    _cancelSuperLongPressState() {
+        this._cancelSuperLongPressTimer();
+        this._superHeld = false;
+        this._superCancelled = false;
+        this._superLongPressFired = false;
+        this._superPressTimeUs = 0;
+    }
+
+    _getSuperLongPressDurationMs() {
+        return Math.max(
+            250,
+            Math.min(1000, this._settings?.get_int('super-long-press-duration') || 450)
+        );
+    }
+
+    _consumeReleaseLongPress() {
+        if (!this._settings?.get_boolean('super-long-press-enabled'))
+            return false;
+        if ((this._settings.get_string('super-long-press-trigger') || 'hold') !== 'release')
+            return false;
+
+        const now = GLib.get_monotonic_time();
+        const durationUs = this._getSuperLongPressDurationMs() * 1000;
+
+        // Case 1: overlay-key arrived before the next 60ms poll tick
+        if (this._superHeld && !this._superCancelled && this._superPressTimeUs > 0 &&
+            (now - this._superPressTimeUs) >= durationUs) {
+            this._pendingReleaseLongPressUntilUs = 0;
+            this._cancelSuperLongPressState();
+            this._executeSuperLongPress();
+            return true;
+        }
+
+        // Case 2: 60ms poll saw Super release just before overlay-key arrived
+        if (this._pendingReleaseLongPressUntilUs > 0) {
+            const valid = now <= this._pendingReleaseLongPressUntilUs;
+            this._pendingReleaseLongPressUntilUs = 0;
+            if (valid) {
+                this._executeSuperLongPress();
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    _markSuperComboUsed() {
+        if (!this._superHeld || this._superLongPressFired)
+            return;
+        this._superCancelled = true;
+        this._cancelSuperLongPressTimer();
+    }
+
+    _clearSuppressTimer() {
+        if (this._suppressResetTimerId) {
+            GLib.source_remove(this._suppressResetTimerId);
+            this._suppressResetTimerId = 0;
+        }
+    }
+
+    _consumeSuppressedOverlayKey() {
+        if (!this._suppressNextOverlayKey)
+            return false;
+        this._suppressNextOverlayKey = false;
+        this._clearSuppressTimer();
+        return true;
+    }
+
+    _getPointerModifiers() {
+        const [, , ptrMods] = global.get_pointer();
+        const superDown = (ptrMods & (Clutter.ModifierType.MOD4_MASK | Clutter.ModifierType.SUPER_MASK)) !== 0;
+        const otherMods = (ptrMods & (
+            Clutter.ModifierType.CONTROL_MASK |
+            Clutter.ModifierType.MOD1_MASK |
+            Clutter.ModifierType.SHIFT_MASK |
+            Clutter.ModifierType.BUTTON1_MASK |
+            Clutter.ModifierType.BUTTON2_MASK |
+            Clutter.ModifierType.BUTTON3_MASK
+        )) !== 0;
+        return { superDown, otherMods };
+    }
+
+    _isSuperKeyEvent(event) {
+        const sym = event.get_key_symbol();
+        if (sym === Clutter.KEY_Super_L || sym === Clutter.KEY_Super_R ||
+            sym === Clutter.KEY_Meta_L || sym === Clutter.KEY_Meta_R)
+            return true;
+        const code = typeof event.get_key_code === 'function' ? event.get_key_code() : 0;
+        return code === 133 || code === 134;
+    }
+
+    _pollSuperModifier() {
+        if (Main.sessionMode?.isLocked || !Main.sessionMode?.hasOverview) {
+            if (this._superHeld)
+                this._cancelSuperLongPressState();
+            return;
+        }
+
+        const { superDown, otherMods } = this._getPointerModifiers();
+
+        if (superDown) {
+            if (otherMods) {
+                this._superHeld = true;
+                this._superCancelled = true;
+                this._cancelSuperLongPressTimer();
+                return;
+            }
+            if (!this._superHeld)
+                this._armSuperLongPress();
+            return;
+        }
+
+        // Super was physically released
+        if (this._superHeld || this._superLongPressFired) {
+            const hadFired = this._superLongPressFired;
+            const trigger = this._settings?.get_string('super-long-press-trigger') || 'hold';
+            const now = GLib.get_monotonic_time();
+            if (trigger === 'release' && !this._superCancelled && this._superPressTimeUs > 0 &&
+                (now - this._superPressTimeUs) >= this._getSuperLongPressDurationMs() * 1000) {
+                // Hold a brief window in case Mutter emits overlay-key right after this poll tick
+                this._pendingReleaseLongPressUntilUs = now + 300_000;
+            }
+            this._cancelSuperLongPressState();
+            if (hadFired) {
+                // Keep suppression armed briefly in case Mutter emits overlay-key right after release
+                this._clearSuppressTimer();
+                this._suppressResetTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 300, () => {
+                    this._suppressResetTimerId = 0;
+                    this._suppressNextOverlayKey = false;
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
+        }
+    }
+
+    _armSuperLongPress() {
+        this._cancelSuperLongPressTimer();
+        this._clearSuppressTimer();
+        this._superHeld = true;
+        this._superCancelled = false;
+        this._superLongPressFired = false;
+        this._suppressNextOverlayKey = false;
+        this._pendingReleaseLongPressUntilUs = 0;
+        this._superPressTimeUs = GLib.get_monotonic_time();
+
+        // In 'release' mode, overlay-key on release decides short-tap vs long-press
+        if ((this._settings?.get_string('super-long-press-trigger') || 'hold') === 'release')
+            return;
+
+        const duration = this._getSuperLongPressDurationMs();
+        this._superLongPressTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, duration, () => {
+            this._superLongPressTimerId = 0;
+            if (!this._superHeld || this._superCancelled || this._superLongPressFired)
+                return GLib.SOURCE_REMOVE;
+            if (Main.sessionMode?.isLocked || !Main.sessionMode?.hasOverview) {
+                this._cancelSuperLongPressState();
+                return GLib.SOURCE_REMOVE;
+            }
+
+            const { superDown, otherMods } = this._getPointerModifiers();
+            if (!superDown || otherMods) {
+                this._cancelSuperLongPressState();
+                return GLib.SOURCE_REMOVE;
+            }
+
+            this._superLongPressFired = true;
+            this._suppressNextOverlayKey = true;
+            this._executeSuperLongPress();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _onGlobalEventFilter(event) {
+        try {
+            if (!this._superHeld || this._superLongPressFired)
+                return Clutter.EVENT_PROPAGATE;
+
+            const type = event.type();
+            if (type === Clutter.EventType.KEY_PRESS) {
+                const sym = event.get_key_symbol();
+                if (!this._isSuperKeyEvent(event) && sym !== 0)
+                    this._markSuperComboUsed();
+            } else if (type === Clutter.EventType.BUTTON_PRESS ||
+                type === Clutter.EventType.SCROLL) {
+                this._markSuperComboUsed();
+            }
+        } catch (e) {
+            logError(e, 'FloatingAppGrid: error in Super long-press filter');
+        }
+
+        // Always propagate so Mutter's modifier state and Super combos never get stuck!
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    _executeSuperLongPress() {
+        if (!this._settings || !this._overlay)
+            return;
+
+        const action = this._settings.get_string('super-long-press-action') || 'floating-grid';
+
+        if (action === 'floating-grid') {
+            this._resetShowAppsButton();
+            if (this._overlay.isOpen)
+                this._overlay.close(false);
+            else
+                this._overlay.open({ openedBySwipe: false });
+            return;
+        }
+
+        const wasOpen = this._overlay.isOpen;
+        if (wasOpen)
+            this._overlay.close(true);
+
+        const runOverviewAction = () => {
+            if (!this._controls)
+                return GLib.SOURCE_REMOVE;
+            const adjVal = this._controls._stateAdjustment?.value ?? 0;
+            this._bypassIntercept = true;
+            try {
+                if (action === 'native-grid') {
+                    const inNativeGrid = Main.overview.visible && adjVal >= ControlsState.APP_GRID - 0.05;
+                    if (inNativeGrid)
+                        this._origOverviewHide.call(Main.overview);
+                    else
+                        this._origOverviewShow.call(Main.overview, ControlsState.APP_GRID);
+                } else {
+                    const inWindowPicker = Main.overview.visible && adjVal < ControlsState.APP_GRID - 0.05;
+                    if (inWindowPicker)
+                        this._origOverviewHide.call(Main.overview);
+                    else
+                        this._origOverviewShow.call(Main.overview, ControlsState.WINDOW_PICKER);
+                }
+            } finally {
+                this._bypassIntercept = false;
+            }
+            return GLib.SOURCE_REMOVE;
+        };
+
+        // Defer one idle tick after closing the modal overlay so popModal completes before Overview grabs
+        if (wasOpen)
+            GLib.idle_add(GLib.PRIORITY_DEFAULT, runOverviewAction);
+        else
+            runOverviewAction();
     }
 
     _handleSuperWhileOpen() {
