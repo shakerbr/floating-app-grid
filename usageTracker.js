@@ -5,8 +5,9 @@ import Shell from 'gi://Shell';
 const STORE_VERSION = 1;
 const SAVE_DEBOUNCE_SECONDS = 15;
 const FOCUS_COOLDOWN_MS = 30 * 1000;
-const MAX_ACTIVE_SLICE_SEC = 1800; // cap single unattended focus slice to 30 min
+const MAX_ACTIVE_SLICE_SEC = 1800;
 const FRECENCY_HALF_LIFE_DAYS = 14;
+const FREQUENT_CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_TRACKED_APPS = 300;
 
 export class AppUsageTracker {
@@ -19,45 +20,70 @@ export class AppUsageTracker {
         this._storePath = GLib.build_filenamev([stateDir, 'app-usage.json']);
         this._storeFile = Gio.File.new_for_path(this._storePath);
 
-        this._records = new Map(); // appId -> { lastUsed, launchCount, focusCount, activeSeconds }
-        this._lastFocusCountAt = new Map(); // appId -> ms (30s anti-spam cooldown)
+        this._records = new Map();
+        this._lastFocusCountAt = new Map();
+        this._runningIds = new Set();
+        this._validAppIds = new Set();
         this._activeAppId = null;
         this._activeSinceMs = 0;
         this._dirty = false;
         this._needsPrune = true;
         this._saveTimeoutId = 0;
-        this._runningIds = new Set();
 
+        this._version = 1;
+        this._cachedRecent = null;
+        this._cachedFrequent = null;
+        this._cachedFrequentAt = 0;
+
+        this._rebuildValidAppSet();
         this._load();
         this._seedIfEmpty();
         this.pruneDeletedApps(true);
 
-        // Snapshot currently running apps so we only count future STOPPED -> RUNNING transitions as launches
         for (const app of this._appSystem.get_running()) {
             const id = this._getValidAppId(app);
             if (id)
                 this._runningIds.add(id);
         }
 
-        const currentFocus = this._windowTracker.focus_app;
-        const focusId = this._getValidAppId(currentFocus);
+        const focusId = this._getValidAppId(this._windowTracker.focus_app);
         if (focusId) {
             this._activeAppId = focusId;
             this._activeSinceMs = Date.now();
         }
 
-        this._focusChangedId = this._windowTracker.connect('notify::focus-app', () => {
-            this._onFocusChanged();
-        });
-
-        this._appStateChangedId = this._appSystem.connect('app-state-changed', (_sys, app) => {
-            this._onAppStateChanged(app);
-        });
-
+        this._focusChangedId = this._windowTracker.connect('notify::focus-app', () => this._onFocusChanged());
+        this._appStateChangedId = this._appSystem.connect('app-state-changed', (_s, app) => this._onAppStateChanged(app));
         this._installedChangedId = this._appSystem.connect('installed-changed', () => {
+            this._rebuildValidAppSet();
             this._needsPrune = true;
             this.pruneDeletedApps(true);
         });
+    }
+
+    _rebuildValidAppSet() {
+        this._validAppIds.clear();
+        for (const appInfo of this._appSystem.get_installed()) {
+            let id;
+            try {
+                id = appInfo?.get_id?.();
+            } catch (_e) {
+                continue;
+            }
+            if (id && !id.startsWith('window:') && appInfo.should_show())
+                this._validAppIds.add(id);
+        }
+    }
+
+    get version() {
+        return this._version;
+    }
+
+    _invalidateCaches() {
+        this._version += 1;
+        this._cachedRecent = null;
+        this._cachedFrequent = null;
+        this._cachedFrequentAt = 0;
     }
 
     _getValidAppId(app) {
@@ -72,36 +98,17 @@ export class AppUsageTracker {
         if (!id || id.startsWith('window:'))
             return null;
         const info = app.get_app_info?.();
-        if (info && !info.should_show())
-            return null;
-        return id;
+        return (!info || info.should_show()) ? id : null;
     }
 
     _isInstalledAndVisible(id) {
-        if (!id)
-            return false;
-        try {
-            const app = this._appSystem.lookup_app(id);
-            if (!app)
-                return false;
-            const info = app.get_app_info?.();
-            if (info && !info.should_show())
-                return false;
-            return true;
-        } catch (_e) {
-            return false;
-        }
+        return Boolean(id && this._validAppIds.has(id));
     }
 
     _getOrCreateRecord(id) {
         let rec = this._records.get(id);
         if (!rec) {
-            rec = {
-                lastUsed: 0,
-                launchCount: 0,
-                focusCount: 0,
-                activeSeconds: 0,
-            };
+            rec = { lastUsed: 0, launchCount: 0, focusCount: 0, activeSeconds: 0 };
             this._records.set(id, rec);
         }
         return rec;
@@ -114,11 +121,9 @@ export class AppUsageTracker {
             const [ok, bytes] = GLib.file_get_contents(this._storePath);
             if (!ok || !bytes)
                 return;
-            const text = new TextDecoder('utf-8').decode(bytes);
-            const data = JSON.parse(text);
-            if (!data || typeof data !== 'object' || !data.apps || typeof data.apps !== 'object')
+            const data = JSON.parse(new TextDecoder('utf-8').decode(bytes));
+            if (!data?.apps || typeof data.apps !== 'object')
                 return;
-
             for (const [id, raw] of Object.entries(data.apps)) {
                 if (!raw || typeof raw !== 'object')
                     continue;
@@ -137,39 +142,30 @@ export class AppUsageTracker {
     _seedIfEmpty() {
         if (this._records.size > 0)
             return;
-
         const now = Date.now();
         let offset = 0;
-
-        // Seed with currently running apps first
         for (const app of this._appSystem.get_running()) {
             const id = this._getValidAppId(app);
             if (!id)
                 continue;
             const rec = this._getOrCreateRecord(id);
-            rec.lastUsed = now - offset * 1000;
+            rec.lastUsed = now - offset++ * 1000;
             rec.launchCount = Math.max(rec.launchCount, 1);
-            offset += 1;
         }
-
-        // Seed initial baseline from GNOME AppUsage so first-run tabs aren't empty
         try {
-            const usage = Shell.AppUsage.get_default();
-            const mostUsed = usage ? usage.get_most_used() : [];
-            const total = mostUsed.length;
-            for (let i = 0; i < total; i++) {
-                const id = this._getValidAppId(mostUsed[i]);
+            const mostUsed = Shell.AppUsage.get_default()?.get_most_used() || [];
+            mostUsed.forEach((app, i) => {
+                const id = this._getValidAppId(app);
                 if (!id)
-                    continue;
+                    return;
                 const rec = this._getOrCreateRecord(id);
                 if (rec.lastUsed === 0)
                     rec.lastUsed = now - (offset + i + 1) * 60000;
-                rec.launchCount = Math.max(rec.launchCount, Math.max(1, Math.ceil((total - i) / 3)));
-            }
+                rec.launchCount = Math.max(rec.launchCount, Math.max(1, Math.ceil((mostUsed.length - i) / 3)));
+            });
         } catch (_e) {
             // ignore
         }
-
         if (this._records.size > 0)
             this._scheduleSave();
     }
@@ -182,6 +178,7 @@ export class AppUsageTracker {
             const rec = this._getOrCreateRecord(this._activeAppId);
             rec.activeSeconds += Math.min(elapsedSec, MAX_ACTIVE_SLICE_SEC);
             rec.lastUsed = Math.max(rec.lastUsed, now);
+            this._invalidateCaches();
             this._scheduleSave();
         }
     }
@@ -189,34 +186,26 @@ export class AppUsageTracker {
     _onFocusChanged() {
         const now = Date.now();
         this._creditActiveTime(now);
-
-        const app = this._windowTracker.focus_app;
-        const id = this._getValidAppId(app);
+        const id = this._getValidAppId(this._windowTracker.focus_app);
         this._activeAppId = id;
         this._activeSinceMs = id ? now : 0;
-
         if (!id)
             return;
 
         const rec = this._getOrCreateRecord(id);
         rec.lastUsed = now;
-
-        const prevCountAt = this._lastFocusCountAt.get(id) || 0;
-        if (now - prevCountAt >= FOCUS_COOLDOWN_MS) {
+        if (now - (this._lastFocusCountAt.get(id) || 0) >= FOCUS_COOLDOWN_MS) {
             rec.focusCount += 1;
             this._lastFocusCountAt.set(id, now);
         }
-
+        this._invalidateCaches();
         this._scheduleSave();
     }
 
     _onAppStateChanged(app) {
-        if (!app)
-            return;
         const id = this._getValidAppId(app);
         if (!id)
             return;
-
         const state = app.get_state();
         if (state === Shell.AppState.RUNNING) {
             if (!this._runningIds.has(id)) {
@@ -236,6 +225,7 @@ export class AppUsageTracker {
         rec.lastUsed = now;
         rec.launchCount += 1;
         this._lastFocusCountAt.set(appId, now);
+        this._invalidateCaches();
         this._scheduleSave();
     }
 
@@ -257,97 +247,78 @@ export class AppUsageTracker {
                 removed = true;
             }
         }
-
-        // Trim oldest entries if store ever grows past MAX_TRACKED_APPS
         if (this._records.size > MAX_TRACKED_APPS) {
-            const sorted = [...this._records.entries()]
+            this._records = new Map([...this._records.entries()]
                 .sort((a, b) => b[1].lastUsed - a[1].lastUsed)
-                .slice(0, MAX_TRACKED_APPS);
-            this._records = new Map(sorted);
+                .slice(0, MAX_TRACKED_APPS));
             removed = true;
         }
-
-        if (removed)
+        if (removed) {
+            this._invalidateCaches();
             this._scheduleSave();
+        }
     }
 
     getMostRecentIds() {
         this.pruneDeletedApps();
-        return [...this._records.entries()]
-            .filter(([, rec]) => rec.lastUsed > 0)
-            .sort((a, b) => b[1].lastUsed - a[1].lastUsed)
-            .map(([id]) => id);
+        if (!this._cachedRecent) {
+            this._cachedRecent = [...this._records.entries()]
+                .filter(([, rec]) => rec.lastUsed > 0)
+                .sort((a, b) => b[1].lastUsed - a[1].lastUsed)
+                .map(([id]) => id);
+        }
+        return this._cachedRecent;
     }
 
     getFrequentIds() {
         this.pruneDeletedApps();
         const now = Date.now();
-        const msPerDay = 86400 * 1000;
+        if (this._cachedFrequent && (now - this._cachedFrequentAt) < FREQUENT_CACHE_TTL_MS)
+            return this._cachedFrequent;
 
+        const msPerDay = 86400 * 1000;
         const scored = [];
         for (const [id, rec] of this._records.entries()) {
-            const base =
-                rec.launchCount * 3.0 +
-                rec.focusCount * 1.0 +
-                Math.min(rec.activeSeconds / 300, 120);
+            const base = rec.launchCount * 3.0 + rec.focusCount + Math.min(rec.activeSeconds / 300, 120);
             if (base <= 0)
                 continue;
             const ageDays = rec.lastUsed > 0 ? Math.max(0, (now - rec.lastUsed) / msPerDay) : 30;
-            const decay = Math.pow(0.5, ageDays / FRECENCY_HALF_LIFE_DAYS);
-            scored.push([id, base * decay, rec.lastUsed]);
+            scored.push([id, base * Math.pow(0.5, ageDays / FRECENCY_HALF_LIFE_DAYS), rec.lastUsed]);
         }
-
         scored.sort((a, b) => (b[1] - a[1]) || (b[2] - a[2]));
-        return scored.map(([id]) => id);
+        this._cachedFrequent = scored.map(([id]) => id);
+        this._cachedFrequentAt = now;
+        return this._cachedFrequent;
     }
 
     _scheduleSave() {
         this._dirty = true;
         if (this._saveTimeoutId)
             return;
-        this._saveTimeoutId = GLib.timeout_add_seconds(
-            GLib.PRIORITY_LOW,
-            SAVE_DEBOUNCE_SECONDS,
-            () => {
-                this._saveTimeoutId = 0;
-                this._saveAsync();
-                return GLib.SOURCE_REMOVE;
-            }
-        );
+        this._saveTimeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, SAVE_DEBOUNCE_SECONDS, () => {
+            this._saveTimeoutId = 0;
+            this._saveAsync();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _serializePayload() {
-        const appsObj = {};
-        for (const [id, rec] of this._records.entries())
-            appsObj[id] = rec;
-
-        return JSON.stringify({
-            version: STORE_VERSION,
-            apps: appsObj,
-        });
+        return JSON.stringify({ version: STORE_VERSION, apps: Object.fromEntries(this._records) });
     }
 
     _saveAsync() {
         if (!this._dirty || !this._storeFile)
             return;
         this._dirty = false;
-
         try {
             const bytes = new GLib.Bytes(new TextEncoder().encode(this._serializePayload()));
-            this._storeFile.replace_contents_bytes_async(
-                bytes,
-                null,
-                false,
-                Gio.FileCreateFlags.REPLACE_DESTINATION,
-                null,
-                (file, res) => {
-                    try {
-                        file.replace_contents_finish(res);
-                    } catch (e) {
-                        logError(e, 'FloatingAppGrid: async save failed');
-                    }
+            this._storeFile.replace_contents_bytes_async(bytes, null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null, (file, res) => {
+                try {
+                    file.replace_contents_finish(res);
+                } catch (e) {
+                    logError(e, 'FloatingAppGrid: async save failed');
                 }
-            );
+            });
         } catch (e) {
             logError(e, 'FloatingAppGrid: failed to start async save');
         }
@@ -357,7 +328,6 @@ export class AppUsageTracker {
         if (!this._dirty)
             return;
         this._dirty = false;
-
         try {
             GLib.file_set_contents(this._storePath, this._serializePayload());
         } catch (e) {
@@ -367,30 +337,29 @@ export class AppUsageTracker {
 
     destroy() {
         this._creditActiveTime(Date.now());
-
         if (this._saveTimeoutId) {
             GLib.source_remove(this._saveTimeoutId);
             this._saveTimeoutId = 0;
         }
         this.saveNow();
 
-        if (this._focusChangedId && this._windowTracker) {
+        if (this._focusChangedId && this._windowTracker)
             this._windowTracker.disconnect(this._focusChangedId);
-            this._focusChangedId = 0;
-        }
-        if (this._appStateChangedId && this._appSystem) {
+        if (this._appStateChangedId && this._appSystem)
             this._appSystem.disconnect(this._appStateChangedId);
-            this._appStateChangedId = 0;
-        }
-        if (this._installedChangedId && this._appSystem) {
+        if (this._installedChangedId && this._appSystem)
             this._appSystem.disconnect(this._installedChangedId);
-            this._installedChangedId = 0;
-        }
 
+        this._focusChangedId = 0;
+        this._appStateChangedId = 0;
+        this._installedChangedId = 0;
         this._windowTracker = null;
         this._appSystem = null;
         this._records.clear();
         this._lastFocusCountAt.clear();
         this._runningIds.clear();
+        this._validAppIds.clear();
+        this._cachedRecent = null;
+        this._cachedFrequent = null;
     }
 }

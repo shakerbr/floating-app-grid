@@ -22,6 +22,7 @@ jobs:
         run: |
           node --check extension.js
           node --check overlay.js
+          node --check tabStore.js
           node --check usageTracker.js
           node --check prefs.js
 
@@ -29,7 +30,7 @@ jobs:
         run: |
           glib-compile-schemas schemas/
           zip -r floating-app-grid@shakerbr.shell-extension.zip \
-            metadata.json extension.js overlay.js usageTracker.js prefs.js stylesheet.css \
+            metadata.json extension.js overlay.js tabStore.js usageTracker.js prefs.js stylesheet.css \
             schemas/org.gnome.shell.extensions.floating-app-grid.gschema.xml \
             schemas/gschemas.compiled
           ls -lh floating-app-grid@shakerbr.shell-extension.zip

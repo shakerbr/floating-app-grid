@@ -2,6 +2,24 @@
 
 All notable changes to **Floating App Grid** will be documented in this file.
 
+## [1.3.0] - 2026-12-31
+
+### Added
+- **Custom Tabs (Horizontal & Vertical):** Create, rename, reorder, customize, and delete custom tabs (with confirmation prompt; **Home** stays undeleteable). Supports horizontal paged mode (real `AppDisplay` subclass with native ordering, folders, dots, and arrows matching `All Apps` pixel-for-pixel) or vertical scrollable mode with optional sections (`Apps`, `Pinned`, `Most Recent`, `Frequent`, `All Apps`), per-tab style overrides, and smart duplicate avoidance.
+- **Interactive 1:1 Tab Slide Carousel & Gesture Control:** Unified GNOME `SwipeTracker` drives **2-finger**, **3-finger**, and **mouse wheel** horizontal scrolling (multi-select in the new **Tabs** Preferences page), plus **Loop Tabs** and **Slide / Fade / None** switch animations. Outgoing and incoming tabs slide side-by-side at full opacity separated by a `180 px` gap with a centered pill showing both leaving and coming tabs (`Leaving  ›  Coming`), fully reversible halfway and catchable mid-settle.
+- **2-Step Multi-Page Edge Hint:** On multi-page tabs (`All Apps` or horizontal custom tabs), swiping or scrolling past the first/last page shows a subtle rubber-band nudge and a `14 px`-inset edge pill for `3 s`; a second swipe/scroll in the same direction within `3 s` slides smoothly to the neighboring tab.
+- **Dedicated Tabs Preferences Page:** Promoted tab management, horizontal scroll inputs, looping, and switch animation into a dedicated **Tabs** page (`Layout` · `Tabs` · `Search` · `Behavior`).
+
+### Changed
+- **Major Architecture Unification:** Introduced shared `tabStore.js`, unified `Home` into `user-custom-tabs` (removing 24 obsolete schema keys), unified `VirtualPinnedFolder*` / `VirtualUserTabFolder*` into one `VirtualFolderView` + `VirtualFolderIcon` (fixing folder-drag crashes), unified vertical views into a single renderer (`_renderSectionsInto`), replaced fake horizontal custom tabs with `UserTabAppDisplay extends AppDisplay.AppDisplay`, and collapsed `stylesheet.css` to 241 lines via `.fag-tile`.
+- **Event-Driven Performance & Caching:** Lazy overlay and `AppDisplay` construction (`0 MB` boot UI RAM), event-driven Super long-press via `Clutter.Keymap::state-changed` (**0 idle wakeups/s** when idle), dynamic `Clutter.event_add_filter` installed only while Super is held, cached `_cfg` hot settings + memoized box/grid metrics, in-place label/dot appearance updates, single-pass `FlatAppGridLayout.vfunc_allocate`, pooled `_previewTileCache` for hitch-free vertical tab swipes, and O(1) valid-app lookup in `usageTracker.js`.
+
+### Fixed
+- **Fixed `AppDisplay` Lock/Unlock Memory Leak & `nPages` Crash:** Captured and disconnected anonymous `AppSystem` signals, disconnected `Main.overview`'s `'hidden'` callback (`_overviewHiddenId`), and disposed private `_folderSettings` on teardown (and disabled it on `UserTabAppDisplay`), eliminating `TypeError: can't access property "nPages", this.layout_manager is null` after lock/unlock cycles.
+- **Fixed Search, A–Z, Recent, and Frequent Blank Views:** Corrected `Shell.AppSystem.get_installed()` handling (`Gio.DesktopAppInfo` vs `Shell.App`) and reparent guards across all tile/preview insertions.
+- **Fixed Wayland Gesture & Preview Issues:** Blocked synthesized discrete touchpad `LEFT`/`RIGHT` events from hijacking smooth 2-finger `ScrollGesture`, bound `St.Adjustment` to `_container` for native release/cancel easing, aligned edge/gap pills inside `Clutter.BinLayout`, matched `_previewScrollView` wrapper padding to `_sharedScrollView`, and kept `All Apps` / horizontal tab bottom padding and page indicators aligned during slides.
+- **Fixed Folder-Drag Segfault & Reverse Hot Corner:** Implemented `getDragActor()`/`getDragActorSource()` on `VirtualFolderIcon` and restored reliable `Main.overview.toggle` caller checks so Hot Corner and Activities open native Overview in Reverse Super mode.
+
 ## [1.2.0] - 2026-12-27
 
 ### Added

@@ -42,8 +42,9 @@ Opens right on your desktop without triggering Workspace Overview—and inside O
 - **Instant Search (Apps Only or Full GNOME Search) & Customizable Filter Bar**  
   - Compact centered search bar with type-to-search (no click needed), switchable between **Apps Only** and **Full GNOME Search** (Files, Settings, Calculator, Characters, and all installed GNOME search providers rendered inside the same unified scroll & theme surface).
   - Full 4-way arrow navigation, `Tab` / `Shift+Tab` tab cycling, and `Enter` to launch or immediately focus/switch to already-open windows.
-  - Optional **Filter Bar** (`All Apps`, `A–Z`, **Home**, `Most Recent`, `Frequent`, `Pinned`) with per-tab enable/disable, drag-and-drop tab reordering, custom default tab (via Preferences or right-clicking any tab), optional session tab memory, and a single shared cubic GLSL smoothstep scroll-fade shader.
-  - **Customizable Home Tab:** Renameable unified vertical view combining configurable rows of `Pinned`, `Most Recent`, `Frequent`, and `All Apps` (Native folders or A–Z, with optional in-menu toggle), drag-to-reorder sections, independent sizing/spacing overrides, and smart visible-app deduplication (`Apply To` + `Keep First In`).
+  - Optional **Filter Bar** (`All Apps`, `A–Z`, **Home**, `Most Recent`, `Frequent`, `Pinned`, plus unlimited **Custom Tabs**) with per-tab enable/disable, drag-and-drop tab reordering, custom default tab (via Preferences or right-clicking any tab), optional session tab memory, and a single shared cubic GLSL smoothstep scroll-fade shader.
+  - **Custom Tabs & Home Tab:** Create horizontal paged tabs (real `AppDisplay` with folders, drag-and-drop ordering, dots, and arrows matching `All Apps`) or vertical scrollable tabs with optional sections (`Apps`, `Pinned`, `Most Recent`, `Frequent`, `All Apps`), per-tab style overrides, and smart visible-app deduplication (`Apply To` + `Keep First In`).
+  - **Interactive Swipe Carousel:** Smooth 1:1 reversible tab slides via **2-finger**, **3-finger**, or **mouse wheel** (configurable multi-select + **Loop Tabs** + **Slide / Fade / None** animation), centered `Leaving › Coming` gap pill, and a **3-second 2-step edge hint** on multi-page tabs.
   - **Persistent Usage Tracking:** Records real launches, focus switches, and active time in `~/.local/state/floating-app-grid/app-usage.json` using 14-day half-life frecency and automatic uninstalled-app pruning.
 - **Granular Trigger Control**  
   Every trigger can be toggled independently (disabling any trigger cleanly restores GNOME's native behavior):
@@ -56,7 +57,7 @@ Opens right on your desktop without triggering Workspace Overview—and inside O
 | **Super Key** | **Regular** (1 tap Overview, 2 taps App Grid) or **Reverse** (1 tap App Grid, keeping Hot Corner/Activities intact), configurable action while open (**Do Nothing**, **Close**, or **Open Overview**), plus optional **Long-Press Super** (**Floating**, **Native**, or **Overview**, triggered **While Holding** or **On Release**) |
 
 - **Engineered for Speed & Low Overhead**  
-  Zero-churn open path, frame-coalesced key-routed Preferences updates, GPU scroll shader auto-disabled when not scrolling, non-blocking async usage persistence, and automatic 60-second idle cache reclamation.
+  Lazy overlay and `AppDisplay` construction (`0 MB` boot UI RAM), event-driven Super long-press via `Clutter.Keymap::state-changed` (`0` idle wakeups/s), dynamic input filter active only while Super is held, cached settings/metrics, in-place label/dot updates, pooled swipe-preview tiles, auto-disabled GPU scroll shader, non-blocking async usage persistence, and 60-second idle cache reclamation.
 
 ---
 
@@ -100,7 +101,8 @@ make uninstall
 
 ## Preferences Overview
 
-- **Layout:** Visual monitor position presets, box width/height, inner padding, corner radius, screen alignment & X/Y offsets, icon size, tile spacing, dynamic max columns, virtual Pinned folder, Filter Bar manager (enable/disable, drag-reorder, default star, and Home Tab settings dialog with smart deduplication), app labels, and running-app dot.
+- **Layout:** Visual monitor position presets, box width/height, inner padding, corner radius, screen alignment & X/Y offsets, icon size, tile spacing, dynamic max columns, virtual Pinned folder, app labels, and running-app dot.
+- **Tabs:** Filter Bar toggle, session tab memory, drag-to-reorder tabs, per-tab enable/disable, default tab selector, **Create New** custom tab wizard (horizontal paged or vertical sections, per-tab style overrides, smart deduplication), **Horizontal Scroll** inputs (`2-Finger`, `3-Finger`, `Mouse`), **Loop Tabs**, and **Slide / Fade / None** animation.
 - **Search:** Toggle search box, **Apps Only** vs **GNOME Search** mode, top/bottom position, auto-focus on open, description/keyword matching, launch on Enter, and custom placeholder text.
 - **Behavior:** Independent trigger toggles, Super Key mode & while-open action, **Long-Press Super** (action, While Holding / On Release trigger, hold duration), close on click outside / app launch, and open/close animation style & duration.
 - Clean native Libadwaita UI with editable slider values, per-section reset buttons, and a **Reset All Settings** danger zone.

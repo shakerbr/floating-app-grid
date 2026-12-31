@@ -9,6 +9,7 @@ all: install
 check:
 	node --check extension.js
 	node --check overlay.js
+	node --check tabStore.js
 	node --check usageTracker.js
 	node --check prefs.js
 
@@ -18,6 +19,7 @@ schemas:
 pack: schemas
 	gnome-extensions pack . --force \
 		--extra-source=overlay.js \
+		--extra-source=tabStore.js \
 		--extra-source=usageTracker.js \
 		--extra-source=stylesheet.css \
 		-o .

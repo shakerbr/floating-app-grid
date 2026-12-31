@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<schemalist>
+<schemalist gettext-domain="floating-app-grid">
   <schema id="org.gnome.shell.extensions.floating-app-grid"
           path="/org/gnome/shell/extensions/floating-app-grid/">
 
-    <!-- Layout & Geometry -->
+    <!-- Box Dimensions & Position -->
     <key name="box-width-percent" type="i">
       <default>54</default>
-      <range min="30" max="95"/>
-      <summary>Box Width (%)</summary>
+      <range min="35" max="92"/>
+      <summary>Box width (% of screen)</summary>
     </key>
 
     <key name="box-height-percent" type="i">
       <default>68</default>
-      <range min="35" max="95"/>
-      <summary>Box Height (%)</summary>
+      <range min="35" max="90"/>
+      <summary>Box height (% of screen)</summary>
     </key>
 
     <key name="horizontal-alignment" type="s">
@@ -23,7 +23,7 @@
         <choice value="right"/>
       </choices>
       <default>'center'</default>
-      <summary>Horizontal Alignment</summary>
+      <summary>Horizontal alignment</summary>
     </key>
 
     <key name="vertical-alignment" type="s">
@@ -33,246 +33,121 @@
         <choice value="bottom"/>
       </choices>
       <default>'center'</default>
-      <summary>Vertical Alignment</summary>
+      <summary>Vertical alignment</summary>
     </key>
 
     <key name="offset-x" type="i">
       <default>0</default>
       <range min="-400" max="400"/>
-      <summary>Horizontal Offset (px)</summary>
+      <summary>Horizontal offset (px)</summary>
     </key>
 
     <key name="offset-y" type="i">
       <default>0</default>
       <range min="-400" max="400"/>
-      <summary>Vertical Offset (px)</summary>
+      <summary>Vertical offset (px)</summary>
     </key>
 
     <key name="box-padding" type="i">
-      <default>22</default>
+      <default>24</default>
       <range min="8" max="48"/>
-      <summary>Inner Padding (px)</summary>
+      <summary>Inner padding (px)</summary>
     </key>
 
     <key name="corner-radius" type="i">
-      <default>20</default>
+      <default>28</default>
       <range min="0" max="48"/>
-      <summary>Corner Radius (px)</summary>
+      <summary>Corner radius (px)</summary>
     </key>
 
+    <!-- App Grid & Tabs -->
     <key name="grid-columns" type="i">
       <default>6</default>
       <range min="2" max="10"/>
-      <summary>Grid Columns</summary>
+      <summary>App grid columns</summary>
     </key>
 
     <key name="icon-size" type="i">
       <default>64</default>
       <range min="32" max="96"/>
-      <summary>Icon Size (px)</summary>
+      <summary>App icon size (px)</summary>
     </key>
 
     <key name="tile-spacing" type="i">
       <default>36</default>
       <range min="4" max="72"/>
-      <summary>Tile Spacing (px)</summary>
+      <summary>Tile spacing (px)</summary>
     </key>
 
     <key name="show-app-labels" type="b">
       <default>true</default>
-      <summary>Show App Labels</summary>
+      <summary>Show app names</summary>
     </key>
 
     <key name="show-running-indicator" type="b">
       <default>true</default>
-      <summary>Show Running Indicator</summary>
-    </key>
-
-    <key name="show-folders" type="b">
-      <default>true</default>
-      <summary>Show GNOME App Folders</summary>
+      <summary>Show running app dot</summary>
     </key>
 
     <key name="group-pinned-in-folder" type="b">
-      <default>true</default>
-      <summary>Group Pinned Dock Apps in a Pinned Folder</summary>
+      <default>false</default>
+      <summary>Group dock apps in a Pinned folder</summary>
     </key>
 
     <key name="show-filter-pills" type="b">
-      <default>false</default>
-      <summary>Show Filter Pills (All / Favorites / Frequent)</summary>
+      <default>true</default>
+      <summary>Show Filter Bar</summary>
     </key>
 
     <key name="remember-last-filter" type="b">
-      <default>false</default>
-      <summary>Remember Last Active Filter Tab Until Session Restart</summary>
+      <default>true</default>
+      <summary>Remember last opened filter tab during session</summary>
+    </key>
+
+    <key name="tab-scroll-inputs" type="as">
+      <default>['two-finger', 'mouse']</default>
+      <summary>Enabled horizontal tab-switching inputs (two-finger, three-finger, mouse)</summary>
+    </key>
+
+    <key name="tab-switch-loop" type="b">
+      <default>true</default>
+      <summary>Wrap around when switching past first or last tab</summary>
+    </key>
+
+    <key name="tab-switch-animation" type="s">
+      <choices>
+        <choice value="slide"/>
+        <choice value="fade"/>
+        <choice value="none"/>
+      </choices>
+      <default>'slide'</default>
+      <summary>Tab switch transition animation</summary>
     </key>
 
     <key name="filter-tab-order" type="as">
       <default>['all', 'az', 'custom', 'recent', 'frequent', 'pinned']</default>
-      <summary>Order of Filter Bar Tabs</summary>
+      <summary>Filter Bar tab display order</summary>
     </key>
 
     <key name="enabled-filter-tabs" type="as">
       <default>['all', 'az', 'custom', 'recent', 'frequent', 'pinned']</default>
-      <summary>Enabled Filter Bar Tabs</summary>
+      <summary>Enabled Filter Bar tabs</summary>
     </key>
 
     <key name="default-filter-tab" type="s">
-      <choices>
-        <choice value="custom"/>
-        <choice value="all"/>
-        <choice value="az"/>
-        <choice value="recent"/>
-        <choice value="frequent"/>
-        <choice value="pinned"/>
-      </choices>
       <default>'all'</default>
-      <summary>Default Filter Tab on Open</summary>
+      <summary>Default Filter Bar tab</summary>
     </key>
 
-    <!-- Customizable Home Tab (Unified Vertical View) -->
-    <key name="custom-tab-name" type="s">
-      <default>'Home'</default>
-      <summary>Custom Name for the Home Tab</summary>
-    </key>
-
-    <key name="custom-tab-section-order" type="as">
-      <default>['pinned', 'recent', 'frequent', 'all']</default>
-      <summary>Section Order in Home Tab</summary>
-    </key>
-
-    <key name="custom-tab-show-pinned" type="b">
-      <default>true</default>
-      <summary>Show Pinned Section in Home Tab</summary>
-    </key>
-
-    <key name="custom-tab-show-recent" type="b">
-      <default>true</default>
-      <summary>Show Most Recent Section in Home Tab</summary>
-    </key>
-
-    <key name="custom-tab-show-frequent" type="b">
-      <default>true</default>
-      <summary>Show Frequent Section in Home Tab</summary>
-    </key>
-
-    <key name="custom-tab-show-all" type="b">
-      <default>true</default>
-      <summary>Show All Apps Section in Home Tab</summary>
-    </key>
-
-    <key name="custom-tab-pinned-rows" type="i">
-      <default>1</default>
-      <range min="1" max="4"/>
-      <summary>Rows for Pinned Section</summary>
-    </key>
-
-    <key name="custom-tab-recent-rows" type="i">
-      <default>1</default>
-      <range min="1" max="4"/>
-      <summary>Rows for Most Recent Section</summary>
-    </key>
-
-    <key name="custom-tab-frequent-rows" type="i">
-      <default>1</default>
-      <range min="1" max="4"/>
-      <summary>Rows for Frequent Section</summary>
-    </key>
-
-    <key name="custom-tab-all-mode" type="s">
-      <choices>
-        <choice value="native"/>
-        <choice value="az"/>
-      </choices>
-      <default>'native'</default>
-      <summary>All Apps Mode in Home Tab (Native Order with Folders or A-Z)</summary>
-    </key>
-
-    <key name="custom-tab-show-mode-switch" type="b">
-      <default>true</default>
-      <summary>Show Native/A-Z Switch Inside Home Tab</summary>
-    </key>
-
-    <key name="custom-tab-show-headers" type="b">
-      <default>true</default>
-      <summary>Show Section Headers in Home Tab</summary>
-    </key>
-
-    <key name="custom-tab-deduplicate" type="b">
-      <default>true</default>
-      <summary>Avoid Showing Duplicate Apps Across Home Tab Quick Sections</summary>
-    </key>
-
-    <key name="custom-tab-dedup-sections" type="as">
-      <default>['pinned', 'recent', 'frequent']</default>
-      <summary>Quick Sections Included in Home Tab Deduplication</summary>
-    </key>
-
-    <key name="custom-tab-dedup-priority" type="s">
-      <choices>
-        <choice value="order"/>
-        <choice value="pinned"/>
-        <choice value="recent"/>
-        <choice value="frequent"/>
-      </choices>
-      <default>'order'</default>
-      <summary>Priority Section for Keeping Duplicate Apps in Home Tab</summary>
-    </key>
-
-    <key name="custom-tab-override-style" type="b">
-      <default>false</default>
-      <summary>Use Independent Sizing and Spacing for Home Tab</summary>
-    </key>
-
-    <key name="custom-tab-columns" type="i">
-      <default>6</default>
-      <range min="2" max="10"/>
-      <summary>Home Tab Columns</summary>
-    </key>
-
-    <key name="custom-tab-icon-size" type="i">
-      <default>56</default>
-      <range min="32" max="96"/>
-      <summary>Home Tab Icon Size (px)</summary>
-    </key>
-
-    <key name="custom-tab-tile-spacing" type="i">
-      <default>24</default>
-      <range min="4" max="72"/>
-      <summary>Home Tab Tile Spacing (px)</summary>
-    </key>
-
-    <key name="custom-tab-section-spacing" type="i">
-      <default>20</default>
-      <range min="8" max="48"/>
-      <summary>Spacing Between Sections in Home Tab (px)</summary>
-    </key>
-
-    <key name="custom-tab-show-labels" type="b">
-      <default>true</default>
-      <summary>Show App Names in Home Tab</summary>
-    </key>
-
-    <key name="custom-tab-show-running-dot" type="b">
-      <default>true</default>
-      <summary>Show Running App Dot in Home Tab</summary>
-    </key>
-
-    <key name="sort-order" type="s">
-      <choices>
-        <choice value="gnome"/>
-        <choice value="alphabetical"/>
-        <choice value="usage"/>
-      </choices>
-      <default>'gnome'</default>
-      <summary>App Sort Order</summary>
+    <key name="user-custom-tabs" type="s">
+      <default>'[{"id":"custom","name":"Home","apps":[],"folders":[],"scrollMode":"vertical","sortOrder":"manual","overrideStyle":false,"columns":6,"rows":4,"iconSize":64,"tileSpacing":36,"showLabels":true,"showRunningDot":true,"useSections":true,"showHeaders":true,"sectionSpacing":20,"sectionOrder":["pinned","recent","frequent","all","apps"],"showAppsSection":false,"showPinned":true,"pinnedRows":1,"showRecent":true,"recentRows":1,"showFrequent":true,"frequentRows":1,"showAll":true,"allMode":"native","showModeSwitch":true,"deduplicate":true,"dedupSections":["pinned","recent","frequent"],"dedupPriority":"order"}]'</default>
+      <summary>Custom tabs JSON (includes Home tab and user-created tabs)</summary>
     </key>
 
     <!-- Search -->
     <key name="show-search-bar" type="b">
       <default>true</default>
-      <summary>Show Search Bar</summary>
+      <summary>Show search bar</summary>
     </key>
 
     <key name="search-bar-position" type="s">
@@ -281,7 +156,7 @@
         <choice value="bottom"/>
       </choices>
       <default>'top'</default>
-      <summary>Search Bar Position</summary>
+      <summary>Search bar position</summary>
     </key>
 
     <key name="search-mode" type="s">
@@ -290,30 +165,30 @@
         <choice value="gnome"/>
       </choices>
       <default>'apps'</default>
-      <summary>Search Mode (Apps Only or Full GNOME Search)</summary>
+      <summary>Search mode</summary>
     </key>
 
     <key name="auto-focus-search" type="b">
       <default>false</default>
-      <summary>Auto-Focus Search on Open</summary>
+      <summary>Auto-focus search bar on open</summary>
     </key>
 
     <key name="search-descriptions" type="b">
       <default>true</default>
-      <summary>Search Descriptions and Keywords</summary>
+      <summary>Match app descriptions and keywords</summary>
     </key>
 
     <key name="launch-first-on-enter" type="b">
       <default>true</default>
-      <summary>Launch Selected Match on Enter</summary>
+      <summary>Press Enter to launch top match</summary>
     </key>
 
     <key name="search-placeholder" type="s">
       <default>'Search apps…'</default>
-      <summary>Search Placeholder Text</summary>
+      <summary>Search placeholder text</summary>
     </key>
 
-    <!-- Motion & Behavior -->
+    <!-- Animation & Behavior -->
     <key name="animation-style" type="s">
       <choices>
         <choice value="scale-fade"/>
@@ -322,33 +197,33 @@
         <choice value="none"/>
       </choices>
       <default>'scale-fade'</default>
-      <summary>Open/Close Animation Style</summary>
+      <summary>Animation style</summary>
     </key>
 
     <key name="animation-duration" type="i">
-      <default>150</default>
-      <range min="0" max="350"/>
-      <summary>Animation Duration (ms)</summary>
+      <default>180</default>
+      <range min="0" max="450"/>
+      <summary>Animation duration (ms)</summary>
     </key>
 
     <key name="intercept-show-apps" type="b">
       <default>true</default>
-      <summary>Intercept Dock Show Apps Button</summary>
+      <summary>Intercept Dock Show Apps button</summary>
     </key>
 
     <key name="intercept-system-shortcut" type="b">
       <default>true</default>
-      <summary>Intercept System Keyboard Shortcut (Show All Apps)</summary>
+      <summary>Intercept System Show All Apps shortcut</summary>
     </key>
 
     <key name="intercept-super-shortcuts" type="b">
       <default>true</default>
-      <summary>Intercept Double-Tap Super</summary>
+      <summary>Intercept Super key</summary>
     </key>
 
     <key name="intercept-overview-swipe" type="b">
       <default>true</default>
-      <summary>Intercept Three-Finger Swipe in Workspace Overview</summary>
+      <summary>Intercept 3-finger Overview swipe</summary>
     </key>
 
     <key name="super-key-mode" type="s">
@@ -357,22 +232,22 @@
         <choice value="reverse"/>
       </choices>
       <default>'regular'</default>
-      <summary>Super Key Mode (Regular or Reverse)</summary>
+      <summary>Super key tap behavior</summary>
     </key>
 
     <key name="super-when-open" type="s">
       <choices>
-        <choice value="nothing"/>
-        <choice value="close-only"/>
         <choice value="open-overview"/>
+        <choice value="close-only"/>
+        <choice value="nothing"/>
       </choices>
       <default>'open-overview'</default>
-      <summary>Super Key Action When App Menu Is Open</summary>
+      <summary>Super key behavior while floating menu is open</summary>
     </key>
 
     <key name="super-long-press-enabled" type="b">
       <default>false</default>
-      <summary>Enable Super Key Long-Press Action</summary>
+      <summary>Enable Super key long press</summary>
     </key>
 
     <key name="super-long-press-action" type="s">
@@ -382,7 +257,7 @@
         <choice value="overview"/>
       </choices>
       <default>'floating-grid'</default>
-      <summary>Super Key Long-Press Action</summary>
+      <summary>Action when holding Super key</summary>
     </key>
 
     <key name="super-long-press-trigger" type="s">
@@ -391,23 +266,23 @@
         <choice value="release"/>
       </choices>
       <default>'hold'</default>
-      <summary>When to Trigger Super Key Long-Press (While Holding or On Release)</summary>
+      <summary>Super long press trigger timing</summary>
     </key>
 
     <key name="super-long-press-duration" type="i">
       <default>450</default>
       <range min="250" max="1000"/>
-      <summary>Super Key Long-Press Duration (ms)</summary>
+      <summary>Super key hold duration (ms)</summary>
     </key>
 
     <key name="close-on-click-outside" type="b">
       <default>true</default>
-      <summary>Close on Click Outside</summary>
+      <summary>Close when clicking outside box</summary>
     </key>
 
     <key name="close-on-launch" type="b">
       <default>true</default>
-      <summary>Close After Launching App</summary>
+      <summary>Close box after launching an app</summary>
     </key>
 
   </schema>

@@ -1,109 +1,74 @@
-/* Minimal, unified stylesheet — All Apps, Filter Tabs, Home Tab, Apps Only Search,
-   and GNOME Search share the exact same CSS rules for interactive tiles/rows, card
-   surfaces, pills, and theme adaptation (Dark+BMS, Dark+No-BMS, Light+BMS, Light+No-BMS). */
+/* Unified stylesheet — every interactive tile, folder, and GNOME Search row
+   carries .fag-tile so All Apps, Built-in Tabs, Home, Custom Tabs, and Search
+   share one single set of CSS rules across Dark/Light × BMS On/Off. */
 
-.fag-backdrop {
-    background-color: transparent;
-}
+.fag-backdrop { background-color: transparent; }
+.fag-container { spacing: 12px; }
+.fag-search-entry { width: 340px; }
+.fag-search-icon { icon-size: 16px; margin-right: 6px; opacity: 0.72; }
+.fag-clear-btn { padding: 2px; border-radius: 99px; }
+.fag-clear-btn:hover { background-color: rgba(255, 255, 255, 0.14); }
 
-/* Do NOT override border-radius here so popup-menu-content and Blur my Shell
-   share the exact same corner radius with zero extra corner artifacts. */
-.fag-container {
-    spacing: 12px;
-}
-
-/* Compact, centered native search-entry */
-.fag-search-entry {
-    width: 340px;
-}
-
-.fag-search-icon {
-    icon-size: 16px;
-    margin-right: 6px;
-    opacity: 0.72;
-}
-
-.fag-clear-btn {
-    padding: 2px;
-    border-radius: 99px;
-}
-
-.fag-clear-btn:hover {
-    background-color: rgba(255, 255, 255, 0.14);
-}
-
-/* Sleek, minimal page navigation chevrons (no heavy dark circle) */
-.fag-container #appDisplay .page-navigation-arrow {
-    background-color: transparent;
-    border: none;
-    box-shadow: none;
+/* Unified Ghost Minimal Chevron navigation buttons (Main Grid & Folder Dialogs) */
+.fag-container #appDisplay .page-navigation-arrow,
+.fag-folder-dialog .app-folder-dialog .page-navigation-arrow {
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
     width: 28px;
-    height: 48px;
-    border-radius: 10px;
+    height: 52px;
+    border-radius: 14px;
     padding: 4px;
-    margin: 0 2px;
+    margin: 0 4px;
     icon-size: 20px;
-    color: rgba(255, 255, 255, 0.72);
+    color: rgba(255, 255, 255, 0.68) !important;
     transition-duration: 120ms;
 }
 
-.fag-container #appDisplay .page-navigation-arrow:hover {
-    background-color: rgba(255, 255, 255, 0.14);
-    color: #ffffff;
+.fag-container #appDisplay .page-navigation-arrow > StIcon,
+.fag-folder-dialog .app-folder-dialog .page-navigation-arrow > StIcon {
+    color: rgba(255, 255, 255, 0.68) !important;
 }
 
-.fag-container #appDisplay .page-navigation-arrow:active {
-    background-color: rgba(255, 255, 255, 0.22);
+.fag-container #appDisplay .page-navigation-arrow:hover,
+.fag-folder-dialog .app-folder-dialog .page-navigation-arrow:hover {
+    background-color: rgba(255, 255, 255, 0.12) !important;
+    border: none !important;
+    color: #ffffff !important;
 }
 
-/* Ensure bottom-row tiles with multi-line expanded titles on hover never get clipped */
-.fag-container #appDisplay .icon-grid {
-    page-padding-bottom: 44px;
+.fag-container #appDisplay .page-navigation-arrow:hover > StIcon,
+.fag-folder-dialog .app-folder-dialog .page-navigation-arrow:hover > StIcon {
+    color: #ffffff !important;
 }
 
-/* Shared smooth-scroll viewport (Search, Filters, Home, and GNOME Search) */
-.fag-scroll-view {
-    padding: 0;
-    margin: 0;
+.fag-container #appDisplay .page-navigation-arrow:active,
+.fag-folder-dialog .app-folder-dialog .page-navigation-arrow:active {
+    background-color: rgba(255, 255, 255, 0.20) !important;
+    border: none !important;
+    color: #ffffff !important;
 }
 
-.fag-empty-label {
-    font-size: 1em;
-    opacity: 0.6;
-    padding: 36px;
+.fag-container #appDisplay .page-navigation-arrow:focus,
+.fag-folder-dialog .app-folder-dialog .page-navigation-arrow:focus {
+    box-shadow: none !important;
 }
 
-/* Optional Running App Dot hiding (beats Yaru/BMS rules across All Apps, Folders, Search, Filters) */
+.fag-container #appDisplay .icon-grid { page-padding-bottom: 44px; }
+.fag-scroll-view { padding: 0; margin: 0; }
+.fag-empty-label { font-size: 1em; opacity: 0.6; padding: 36px; }
+
 .fag-container.fag-hide-running-dot .app-grid-running-dot {
     background-color: transparent !important;
     width: 0 !important;
     height: 0 !important;
 }
 
-/* ==========================================================================
-   Shared Pill & Segmented Controls (Filter Bar + Home Tab Mode Switch)
-   ========================================================================== */
-.fag-filter-bar {
-    spacing: 6px;
-}
-
-.fag-mode-switch {
-    background-color: rgba(255, 255, 255, 0.07);
-    border-radius: 99px;
-    padding: 2px;
-    spacing: 2px;
-}
-
-.fag-filter-pill {
-    padding: 5px 14px;
-    font-size: 0.92em;
-    background-color: rgba(255, 255, 255, 0.06);
-}
-
-.fag-mode-btn {
-    padding: 3px 10px;
-    font-size: 0.80em;
-}
+/* Shared Pill & Segmented Controls */
+.fag-filter-bar { spacing: 6px; }
+.fag-mode-switch { background-color: rgba(255, 255, 255, 0.07); border-radius: 99px; padding: 2px; spacing: 2px; }
+.fag-filter-pill { padding: 5px 14px; font-size: 0.92em; background-color: rgba(255, 255, 255, 0.06); }
+.fag-mode-btn { padding: 3px 10px; font-size: 0.80em; }
 
 .fag-filter-pill,
 .fag-mode-btn {
@@ -114,446 +79,163 @@
 }
 
 .fag-filter-pill:hover,
-.fag-mode-btn:hover {
-    color: #ffffff;
-    background-color: rgba(255, 255, 255, 0.13);
-}
+.fag-mode-btn:hover { color: #ffffff; background-color: rgba(255, 255, 255, 0.13); }
 
 .fag-filter-pill-active,
 .fag-filter-pill-active:hover,
 .fag-mode-btn-active,
-.fag-mode-btn-active:hover {
-    color: #ffffff;
-    background-color: rgba(255, 255, 255, 0.22);
-}
+.fag-mode-btn-active:hover { color: #ffffff; background-color: rgba(255, 255, 255, 0.22); }
 
 .fag-container.fag-light .fag-mode-switch,
-.fag-container.fag-light .fag-filter-pill {
-    background-color: rgba(0, 0, 0, 0.06);
-}
-
+.fag-container.fag-light .fag-filter-pill { background-color: rgba(0, 0, 0, 0.06); }
 .fag-container.fag-light .fag-filter-pill,
-.fag-container.fag-light .fag-mode-btn {
-    color: rgba(34, 34, 34, 0.76);
-}
-
+.fag-container.fag-light .fag-mode-btn { color: rgba(34, 34, 34, 0.76); }
 .fag-container.fag-light .fag-filter-pill:hover,
-.fag-container.fag-light .fag-mode-btn:hover {
-    color: #1a1a1a;
-    background-color: rgba(0, 0, 0, 0.11);
-}
-
+.fag-container.fag-light .fag-mode-btn:hover { color: #1a1a1a; background-color: rgba(0, 0, 0, 0.11); }
 .fag-container.fag-light .fag-filter-pill-active,
 .fag-container.fag-light .fag-filter-pill-active:hover,
 .fag-container.fag-light .fag-mode-btn-active,
-.fag-container.fag-light .fag-mode-btn-active:hover {
-    color: #1a1a1a;
-    background-color: rgba(0, 0, 0, 0.17);
-}
+.fag-container.fag-light .fag-mode-btn-active:hover { color: #1a1a1a; background-color: rgba(0, 0, 0, 0.17); }
 
-/* Right-click context menu on Filter Bar tabs */
-.fag-tab-context-menu {
-    padding: 4px;
-    border-radius: 12px;
-    min-width: 156px;
-}
+/* Right-click Filter Bar context menu */
+.fag-tab-context-menu { padding: 4px; border-radius: 12px; min-width: 156px; }
+.fag-tab-context-item { padding: 7px 12px; border-radius: 8px; font-size: 0.92em; font-weight: 500; color: #f2f2f2; text-align: left; transition-duration: 100ms; }
+.fag-tab-context-item:hover { background-color: rgba(255, 255, 255, 0.14); }
+.fag-tab-context-menu-light .fag-tab-context-item { color: #222222; }
+.fag-tab-context-menu-light .fag-tab-context-item:hover { background-color: rgba(0, 0, 0, 0.08); }
 
-.fag-tab-context-item {
-    padding: 7px 12px;
-    border-radius: 8px;
-    font-size: 0.92em;
-    font-weight: 500;
-    color: #f2f2f2;
-    text-align: left;
-    transition-duration: 100ms;
-}
+/* Section & GNOME Search Geometry */
+.fag-custom-sections { spacing: 20px; }
+.fag-custom-section { spacing: 6px; }
+.fag-section-header { padding: 0 6px; spacing: 8px; }
+.fag-section-title { font-size: 0.90em; font-weight: 700; letter-spacing: 0.02em; }
 
-.fag-tab-context-item:hover {
-    background-color: rgba(255, 255, 255, 0.14);
-}
+.fag-gnome-search #searchResultsContent { spacing: 14px; }
+.fag-gnome-search .search-section { spacing: 10px; }
+.fag-gnome-search .search-section-separator { height: 2px; background-color: transparent; }
+.fag-gnome-search .search-section-content { border: none; border-radius: 16px; padding: 8px 10px; margin: 0 12px; }
+.fag-gnome-search .list-search-result { border-radius: 10px; padding: 5px 8px; }
+.fag-gnome-search .list-search-result-content { spacing: 10px; }
+.fag-gnome-search .list-search-result-description { margin-left: 4px; }
+.fag-gnome-search .search-provider-icon { border-radius: 12px; padding: 6px 8px; }
+.fag-gnome-search .search-provider-icon .list-search-provider-content .list-search-provider-details { width: 100px; }
 
-.fag-tab-context-menu-light .fag-tab-context-item {
-    color: #222222;
-}
+.fag-container #appDisplay .fag-tile:focus { box-shadow: none !important; }
 
-.fag-tab-context-menu-light .fag-tab-context-item:hover {
-    background-color: rgba(0, 0, 0, 0.08);
-}
-
-/* ==========================================================================
-   Layout-Only Geometry (Home Tab + GNOME Search)
-   Colors, hover, selection, focus, and card surfaces are unified below.
-   ========================================================================== */
-.fag-custom-sections {
-    spacing: 20px;
-}
-
-.fag-custom-section {
-    spacing: 6px;
-}
-
-.fag-section-header {
-    padding: 0 6px;
-    spacing: 8px;
-}
-
-.fag-section-title {
-    font-size: 0.90em;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-}
-
-.fag-gnome-search #searchResultsContent {
-    spacing: 14px;
-}
-
-.fag-gnome-search .search-section {
-    spacing: 10px;
-}
-
-.fag-gnome-search .search-section-separator {
-    height: 2px;
-    background-color: transparent;
-}
-
-.fag-gnome-search .search-section-content {
-    border: none;
-    border-radius: 16px;
-    padding: 8px 10px;
-    margin: 0 12px;
-}
-
-.fag-gnome-search .list-search-result {
-    border-radius: 10px;
-    padding: 5px 8px;
-}
-
-.fag-gnome-search .list-search-result-content {
-    spacing: 10px;
-}
-
-.fag-gnome-search .list-search-result-description {
-    margin-left: 4px;
-}
-
-.fag-gnome-search .search-provider-icon {
-    border-radius: 12px;
-    padding: 6px 8px;
-}
-
-.fag-gnome-search .search-provider-icon .list-search-provider-content .list-search-provider-details {
-    width: 100px;
-}
-
-/* Keep keyboard focus highlight consistent across ALL views (clean tint, no accent ring) */
-.fag-container #appDisplay .overview-tile:focus,
-.fag-container #appDisplay .grid-search-result:focus,
-.fag-container #appDisplay .list-search-result:focus,
-.fag-container #appDisplay .search-provider-icon:focus {
-    box-shadow: none !important;
-}
-
-/* Shared muted/secondary text across Home, Empty States, and GNOME Search */
 .fag-container.fag-dark .fag-section-title,
 .fag-container.fag-dark .search-statustext,
-.fag-container.fag-dark .list-search-result-description {
-    color: rgba(242, 242, 242, 0.62);
-}
+.fag-container.fag-dark .list-search-result-description { color: rgba(242, 242, 242, 0.62); }
 
 .fag-container.fag-light .fag-section-title,
 .fag-container.fag-light .fag-empty-label,
 .fag-container.fag-light .search-statustext,
-.fag-container.fag-light .list-search-result-description {
-    color: rgba(34, 34, 34, 0.62);
-}
+.fag-container.fag-light .list-search-result-description { color: rgba(34, 34, 34, 0.62); }
 
 /* ==========================================================================
-   Unified Interactive Tiles, Rows & Card Surfaces across ALL Views:
-   All Apps, Filter Tabs, Home Tab, Apps Only Search, and GNOME Search
+   Unified Interactive Surfaces across ALL Views (single .fag-tile rule!)
    ========================================================================== */
 
-/* 1. Dark + Blur my Shell ON (matches BMS overview-components-transparent identically) */
-.fag-container.fag-dark.fag-bms #appDisplay .overview-tile,
-.fag-container.fag-dark.fag-bms #appDisplay .grid-search-result,
-.fag-container.fag-dark.fag-bms #appDisplay .list-search-result,
-.fag-container.fag-dark.fag-bms #appDisplay .search-provider-icon {
-    background-color: transparent;
-}
+/* 1. Dark + BMS ON */
+.fag-container.fag-dark.fag-bms #appDisplay .fag-tile { background-color: transparent; }
+.fag-container.fag-dark.fag-bms #appDisplay .fag-tile:hover,
+.fag-container.fag-dark.fag-bms #appDisplay .fag-tile:focus,
+.fag-container.fag-dark.fag-bms #appDisplay .fag-tile:selected,
+.fag-container.fag-dark.fag-bms #appDisplay .fag-tile:highlighted { background-color: rgba(230, 230, 230, 0.08); }
 
-.fag-container.fag-dark.fag-bms #appDisplay .overview-tile:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .overview-tile:focus,
-.fag-container.fag-dark.fag-bms #appDisplay .overview-tile:selected,
-.fag-container.fag-dark.fag-bms #appDisplay .overview-tile:highlighted,
-.fag-container.fag-dark.fag-bms #appDisplay .grid-search-result:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .grid-search-result:focus,
-.fag-container.fag-dark.fag-bms #appDisplay .grid-search-result:selected,
-.fag-container.fag-dark.fag-bms #appDisplay .grid-search-result:highlighted,
-.fag-container.fag-dark.fag-bms #appDisplay .list-search-result:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .list-search-result:focus,
-.fag-container.fag-dark.fag-bms #appDisplay .list-search-result:selected,
-.fag-container.fag-dark.fag-bms #appDisplay .list-search-result:highlighted,
-.fag-container.fag-dark.fag-bms #appDisplay .search-provider-icon:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .search-provider-icon:focus,
-.fag-container.fag-dark.fag-bms #appDisplay .search-provider-icon:selected,
-.fag-container.fag-dark.fag-bms #appDisplay .search-provider-icon:highlighted {
-    background-color: rgba(230, 230, 230, 0.08);
-}
-
-.fag-container.fag-dark.fag-bms #appDisplay .overview-tile:active,
-.fag-container.fag-dark.fag-bms #appDisplay .overview-tile:focus:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .overview-tile:selected:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .overview-tile:highlighted:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .grid-search-result:active,
-.fag-container.fag-dark.fag-bms #appDisplay .grid-search-result:focus:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .grid-search-result:selected:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .grid-search-result:highlighted:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .list-search-result:active,
-.fag-container.fag-dark.fag-bms #appDisplay .list-search-result:focus:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .list-search-result:selected:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .list-search-result:highlighted:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .search-provider-icon:active,
-.fag-container.fag-dark.fag-bms #appDisplay .search-provider-icon:focus:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .search-provider-icon:selected:hover,
-.fag-container.fag-dark.fag-bms #appDisplay .search-provider-icon:highlighted:hover {
-    background-color: rgba(230, 230, 230, 0.12);
-}
-
-.fag-container.fag-dark.fag-bms #appDisplay .overview-tile:focus:active,
-.fag-container.fag-dark.fag-bms #appDisplay .overview-tile:selected:active,
-.fag-container.fag-dark.fag-bms #appDisplay .overview-tile:highlighted:active,
-.fag-container.fag-dark.fag-bms #appDisplay .grid-search-result:focus:active,
-.fag-container.fag-dark.fag-bms #appDisplay .grid-search-result:selected:active,
-.fag-container.fag-dark.fag-bms #appDisplay .grid-search-result:highlighted:active,
-.fag-container.fag-dark.fag-bms #appDisplay .list-search-result:focus:active,
-.fag-container.fag-dark.fag-bms #appDisplay .list-search-result:selected:active,
-.fag-container.fag-dark.fag-bms #appDisplay .list-search-result:highlighted:active,
-.fag-container.fag-dark.fag-bms #appDisplay .search-provider-icon:focus:active {
-    background-color: rgba(230, 230, 230, 0.15);
-}
+.fag-container.fag-dark.fag-bms #appDisplay .fag-tile:active,
+.fag-container.fag-dark.fag-bms #appDisplay .fag-tile:focus:hover,
+.fag-container.fag-dark.fag-bms #appDisplay .fag-tile:selected:hover,
+.fag-container.fag-dark.fag-bms #appDisplay .fag-tile:highlighted:hover { background-color: rgba(230, 230, 230, 0.12); }
 
 .fag-container.fag-dark.fag-bms #appDisplay .app-folder,
-.fag-container.fag-dark.fag-bms #appDisplay .search-section-content {
-    background-color: rgba(255, 255, 255, 0.05);
-    border: none;
-}
+.fag-container.fag-dark.fag-bms #appDisplay .search-section-content { background-color: rgba(255, 255, 255, 0.05); border: none; }
 
-/* 2. Dark + Blur my Shell OFF (elevate cards & tiles over solid #303030 popup) */
-.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile,
-.fag-container.fag-dark.fag-no-bms #appDisplay .grid-search-result,
-.fag-container.fag-dark.fag-no-bms #appDisplay .list-search-result,
-.fag-container.fag-dark.fag-no-bms #appDisplay .search-provider-icon {
-    background-color: transparent;
-}
+/* 2. Dark + BMS OFF */
+.fag-container.fag-dark.fag-no-bms #appDisplay .fag-tile { background-color: transparent; }
+.fag-container.fag-dark.fag-no-bms #appDisplay .fag-tile:hover,
+.fag-container.fag-dark.fag-no-bms #appDisplay .fag-tile:focus,
+.fag-container.fag-dark.fag-no-bms #appDisplay .fag-tile:selected,
+.fag-container.fag-dark.fag-no-bms #appDisplay .fag-tile:highlighted { background-color: rgba(255, 255, 255, 0.11); }
 
-.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile:focus,
-.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile:selected,
-.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile:highlighted,
-.fag-container.fag-dark.fag-no-bms #appDisplay .grid-search-result:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .grid-search-result:focus,
-.fag-container.fag-dark.fag-no-bms #appDisplay .grid-search-result:selected,
-.fag-container.fag-dark.fag-no-bms #appDisplay .grid-search-result:highlighted,
-.fag-container.fag-dark.fag-no-bms #appDisplay .list-search-result:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .list-search-result:focus,
-.fag-container.fag-dark.fag-no-bms #appDisplay .list-search-result:selected,
-.fag-container.fag-dark.fag-no-bms #appDisplay .list-search-result:highlighted,
-.fag-container.fag-dark.fag-no-bms #appDisplay .search-provider-icon:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .search-provider-icon:focus,
-.fag-container.fag-dark.fag-no-bms #appDisplay .search-provider-icon:selected,
-.fag-container.fag-dark.fag-no-bms #appDisplay .search-provider-icon:highlighted {
-    background-color: rgba(255, 255, 255, 0.11);
-}
-
-.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile:active,
-.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile:focus:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile:selected:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .overview-tile:highlighted:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .grid-search-result:active,
-.fag-container.fag-dark.fag-no-bms #appDisplay .grid-search-result:focus:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .grid-search-result:selected:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .grid-search-result:highlighted:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .list-search-result:active,
-.fag-container.fag-dark.fag-no-bms #appDisplay .list-search-result:focus:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .list-search-result:selected:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .list-search-result:highlighted:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .search-provider-icon:active,
-.fag-container.fag-dark.fag-no-bms #appDisplay .search-provider-icon:focus:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .search-provider-icon:selected:hover,
-.fag-container.fag-dark.fag-no-bms #appDisplay .search-provider-icon:highlighted:hover {
-    background-color: rgba(255, 255, 255, 0.16);
-}
+.fag-container.fag-dark.fag-no-bms #appDisplay .fag-tile:active,
+.fag-container.fag-dark.fag-no-bms #appDisplay .fag-tile:focus:hover,
+.fag-container.fag-dark.fag-no-bms #appDisplay .fag-tile:selected:hover,
+.fag-container.fag-dark.fag-no-bms #appDisplay .fag-tile:highlighted:hover { background-color: rgba(255, 255, 255, 0.16); }
 
 .fag-container.fag-dark.fag-no-bms #appDisplay .app-folder,
-.fag-container.fag-dark.fag-no-bms #appDisplay .search-section-content {
-    background-color: rgba(255, 255, 255, 0.08);
-    border: none;
-}
+.fag-container.fag-dark.fag-no-bms #appDisplay .search-section-content { background-color: rgba(255, 255, 255, 0.08); border: none; }
 
 .fag-container.fag-dark.fag-no-bms #appDisplay .app-folder:hover,
 .fag-container.fag-dark.fag-no-bms #appDisplay .app-folder:selected,
-.fag-container.fag-dark.fag-no-bms #appDisplay .app-folder:highlighted {
-    background-color: rgba(255, 255, 255, 0.15);
-}
+.fag-container.fag-dark.fag-no-bms #appDisplay .app-folder:highlighted { background-color: rgba(255, 255, 255, 0.15); }
 
-.fag-container.fag-dark.fag-no-bms .fag-search-entry {
-    background-color: rgba(255, 255, 255, 0.08);
-}
-
+.fag-container.fag-dark.fag-no-bms .fag-search-entry { background-color: rgba(255, 255, 255, 0.08); }
 .fag-container.fag-dark.fag-no-bms .fag-search-entry:hover,
-.fag-container.fag-dark.fag-no-bms .fag-search-entry:focus {
-    background-color: rgba(255, 255, 255, 0.12);
-}
+.fag-container.fag-dark.fag-no-bms .fag-search-entry:focus { background-color: rgba(255, 255, 255, 0.12); }
 
-/* 3. Light Mode (both BMS ON frosted light glass & BMS OFF solid white popup) */
-.fag-container.fag-light #appDisplay .overview-tile,
-.fag-container.fag-light #appDisplay .overview-tile .overview-icon,
+/* 3. Light Mode */
+.fag-container.fag-light #appDisplay .fag-tile,
+.fag-container.fag-light #appDisplay .fag-tile .overview-icon,
 .fag-container.fag-light #appDisplay .app-folder,
-.fag-container.fag-light #appDisplay .grid-search-result,
-.fag-container.fag-light #appDisplay .list-search-result,
 .fag-container.fag-light #appDisplay .list-search-result-title,
-.fag-container.fag-light #appDisplay .search-provider-icon,
-.fag-container.fag-light #appDisplay .list-search-provider-details {
-    color: #222222;
-}
+.fag-container.fag-light #appDisplay .list-search-provider-details { color: #222222; }
 
-.fag-container.fag-light #appDisplay .overview-tile,
-.fag-container.fag-light #appDisplay .grid-search-result,
-.fag-container.fag-light #appDisplay .list-search-result,
-.fag-container.fag-light #appDisplay .search-provider-icon {
-    background-color: transparent;
-}
+.fag-container.fag-light #appDisplay .fag-tile { background-color: transparent; }
+.fag-container.fag-light #appDisplay .fag-tile:hover,
+.fag-container.fag-light #appDisplay .fag-tile:focus,
+.fag-container.fag-light #appDisplay .fag-tile:selected,
+.fag-container.fag-light #appDisplay .fag-tile:highlighted { color: #1a1a1a; background-color: rgba(0, 0, 0, 0.08); }
 
-.fag-container.fag-light #appDisplay .overview-tile:hover,
-.fag-container.fag-light #appDisplay .overview-tile:focus,
-.fag-container.fag-light #appDisplay .overview-tile:selected,
-.fag-container.fag-light #appDisplay .overview-tile:highlighted,
-.fag-container.fag-light #appDisplay .grid-search-result:hover,
-.fag-container.fag-light #appDisplay .grid-search-result:focus,
-.fag-container.fag-light #appDisplay .grid-search-result:selected,
-.fag-container.fag-light #appDisplay .grid-search-result:highlighted,
-.fag-container.fag-light #appDisplay .list-search-result:hover,
-.fag-container.fag-light #appDisplay .list-search-result:focus,
-.fag-container.fag-light #appDisplay .list-search-result:selected,
-.fag-container.fag-light #appDisplay .list-search-result:highlighted,
-.fag-container.fag-light #appDisplay .search-provider-icon:hover,
-.fag-container.fag-light #appDisplay .search-provider-icon:focus,
-.fag-container.fag-light #appDisplay .search-provider-icon:selected,
-.fag-container.fag-light #appDisplay .search-provider-icon:highlighted {
-    color: #1a1a1a;
-    background-color: rgba(0, 0, 0, 0.08);
-}
-
-.fag-container.fag-light #appDisplay .overview-tile:active,
-.fag-container.fag-light #appDisplay .overview-tile:focus:hover,
-.fag-container.fag-light #appDisplay .overview-tile:selected:hover,
-.fag-container.fag-light #appDisplay .overview-tile:highlighted:hover,
-.fag-container.fag-light #appDisplay .grid-search-result:active,
-.fag-container.fag-light #appDisplay .grid-search-result:focus:hover,
-.fag-container.fag-light #appDisplay .grid-search-result:selected:hover,
-.fag-container.fag-light #appDisplay .grid-search-result:highlighted:hover,
-.fag-container.fag-light #appDisplay .list-search-result:active,
-.fag-container.fag-light #appDisplay .list-search-result:focus:hover,
-.fag-container.fag-light #appDisplay .list-search-result:selected:hover,
-.fag-container.fag-light #appDisplay .list-search-result:highlighted:hover,
-.fag-container.fag-light #appDisplay .search-provider-icon:active,
-.fag-container.fag-light #appDisplay .search-provider-icon:focus:hover,
-.fag-container.fag-light #appDisplay .search-provider-icon:selected:hover,
-.fag-container.fag-light #appDisplay .search-provider-icon:highlighted:hover {
-    color: #1a1a1a;
-    background-color: rgba(0, 0, 0, 0.13);
-}
+.fag-container.fag-light #appDisplay .fag-tile:active,
+.fag-container.fag-light #appDisplay .fag-tile:focus:hover,
+.fag-container.fag-light #appDisplay .fag-tile:selected:hover,
+.fag-container.fag-light #appDisplay .fag-tile:highlighted:hover { color: #1a1a1a; background-color: rgba(0, 0, 0, 0.13); }
 
 .fag-container.fag-light #appDisplay .app-folder,
-.fag-container.fag-light #appDisplay .search-section-content {
-    background-color: rgba(0, 0, 0, 0.06);
-    border: none;
-}
-
+.fag-container.fag-light #appDisplay .search-section-content { background-color: rgba(0, 0, 0, 0.06); border: none; }
 .fag-container.fag-light.fag-bms #appDisplay .app-folder,
-.fag-container.fag-light.fag-bms #appDisplay .search-section-content {
-    background-color: rgba(0, 0, 0, 0.08);
-    border: none;
-}
+.fag-container.fag-light.fag-bms #appDisplay .search-section-content { background-color: rgba(0, 0, 0, 0.08); border: none; }
 
 .fag-container.fag-light #appDisplay .app-folder:hover,
 .fag-container.fag-light #appDisplay .app-folder:selected,
-.fag-container.fag-light #appDisplay .app-folder:highlighted {
-    color: #1a1a1a;
-    background-color: rgba(0, 0, 0, 0.13);
-}
+.fag-container.fag-light #appDisplay .app-folder:highlighted { color: #1a1a1a; background-color: rgba(0, 0, 0, 0.13); }
 
-.fag-container.fag-light .fag-search-entry {
-    background-color: rgba(0, 0, 0, 0.07);
-    color: #222222;
-    caret-color: #222222;
-}
-
-.fag-container.fag-light .fag-search-entry StLabel.hint-text {
-    color: rgba(34, 34, 34, 0.62);
-}
-
-.fag-container.fag-light .fag-search-entry:hover {
-    background-color: rgba(0, 0, 0, 0.10);
-    color: #1a1a1a;
-}
-
-.fag-container.fag-light .fag-search-entry:focus {
-    background-color: rgba(0, 0, 0, 0.08);
-    color: #1a1a1a;
-}
-
+.fag-container.fag-light .fag-search-entry { background-color: rgba(0, 0, 0, 0.07); color: #222222; caret-color: #222222; }
+.fag-container.fag-light .fag-search-entry StLabel.hint-text { color: rgba(34, 34, 34, 0.62); }
+.fag-container.fag-light .fag-search-entry:hover { background-color: rgba(0, 0, 0, 0.10); color: #1a1a1a; }
+.fag-container.fag-light .fag-search-entry:focus { background-color: rgba(0, 0, 0, 0.08); color: #1a1a1a; }
 .fag-container.fag-light .fag-search-icon,
-.fag-container.fag-light .fag-clear-btn {
-    color: rgba(34, 34, 34, 0.72);
-}
+.fag-container.fag-light .fag-clear-btn { color: rgba(34, 34, 34, 0.72); }
+.fag-container.fag-light .fag-clear-btn:hover { background-color: rgba(0, 0, 0, 0.10); }
 
-.fag-container.fag-light .fag-clear-btn:hover {
-    background-color: rgba(0, 0, 0, 0.10);
-}
+.fag-container.fag-light #appDisplay .page-navigation-arrow,
+.fag-container.fag-light #appDisplay .page-navigation-arrow > StIcon,
+.fag-folder-dialog-light .app-folder-dialog .page-navigation-arrow,
+.fag-folder-dialog-light .app-folder-dialog .page-navigation-arrow > StIcon,
+.fag-folder-dialog .app-folder-dialog.appfolder-dialogs-light .page-navigation-arrow,
+.fag-folder-dialog .app-folder-dialog.appfolder-dialogs-light .page-navigation-arrow > StIcon { color: rgba(34, 34, 34, 0.68) !important; }
 
-.fag-container.fag-light #appDisplay .page-navigation-arrow {
-    color: rgba(34, 34, 34, 0.72);
-}
+.fag-container.fag-light #appDisplay .page-navigation-arrow:hover,
+.fag-folder-dialog-light .app-folder-dialog .page-navigation-arrow:hover,
+.fag-folder-dialog .app-folder-dialog.appfolder-dialogs-light .page-navigation-arrow:hover { background-color: rgba(0, 0, 0, 0.08) !important; color: #1a1a1a !important; }
 
-.fag-container.fag-light #appDisplay .page-navigation-arrow:hover {
-    background-color: rgba(0, 0, 0, 0.08);
-    color: #1a1a1a;
-}
+.fag-container.fag-light #appDisplay .page-navigation-arrow:hover > StIcon,
+.fag-folder-dialog-light .app-folder-dialog .page-navigation-arrow:hover > StIcon,
+.fag-folder-dialog .app-folder-dialog.appfolder-dialogs-light .page-navigation-arrow:hover > StIcon { color: #1a1a1a !important; }
 
-.fag-container.fag-light #appDisplay .page-navigation-arrow:active {
-    background-color: rgba(0, 0, 0, 0.14);
-}
+.fag-container.fag-light #appDisplay .page-navigation-arrow:active,
+.fag-folder-dialog-light .app-folder-dialog .page-navigation-arrow:active,
+.fag-folder-dialog .app-folder-dialog.appfolder-dialogs-light .page-navigation-arrow:active { background-color: rgba(0, 0, 0, 0.14) !important; color: #1a1a1a !important; }
 
-.fag-container.fag-light #appDisplay .page-indicator .page-indicator-icon {
-    background-color: rgba(34, 34, 34, 0.45);
-}
+.fag-container.fag-light .page-indicator .page-indicator-icon { background-color: rgba(34, 34, 34, 0.45); }
 
-/* Open Folder Dialog in Light Mode */
-.fag-folder-dialog-light .app-folder-dialog {
-    color: #222222;
-}
-
-.fag-folder-dialog-light.fag-folder-dialog-no-bms .app-folder-dialog {
-    background-color: #f6f5f4;
-    border: 1px solid rgba(0, 0, 0, 0.12);
-}
-
+/* Open Folder Dialog in Light Mode (when BMS AppFoldersBlur is inactive) */
+.fag-folder-dialog-light .app-folder-dialog,
 .fag-folder-dialog-light .app-folder-dialog .folder-name-container .folder-name-label,
-.fag-folder-dialog-light .app-folder-dialog .folder-name-container .folder-name-entry {
-    color: #222222;
-}
-
-.fag-folder-dialog-light .app-folder-dialog .folder-name-container .folder-name-entry {
-    background-color: rgba(0, 0, 0, 0.07);
-}
-
-.fag-folder-dialog-light .app-folder-dialog .overview-tile {
-    color: #222222;
-    background-color: transparent;
-}
-
+.fag-folder-dialog-light .app-folder-dialog .folder-name-container .folder-name-entry,
+.fag-folder-dialog-light .app-folder-dialog .overview-tile { color: #222222; }
+.fag-folder-dialog-light.fag-folder-dialog-no-bms .app-folder-dialog { background-color: #f6f5f4; border: 1px solid rgba(0, 0, 0, 0.12); }
+.fag-folder-dialog-light .app-folder-dialog .folder-name-container .folder-name-entry { background-color: rgba(0, 0, 0, 0.07); }
+.fag-folder-dialog-light .app-folder-dialog .overview-tile { background-color: transparent; }
 .fag-folder-dialog-light .app-folder-dialog .overview-tile:hover,
-.fag-folder-dialog-light .app-folder-dialog .overview-tile:selected {
-    color: #1a1a1a;
-    background-color: rgba(0, 0, 0, 0.08);
-}
+.fag-folder-dialog-light .app-folder-dialog .overview-tile:selected { color: #1a1a1a; background-color: rgba(0, 0, 0, 0.08); }
